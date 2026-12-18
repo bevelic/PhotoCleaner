@@ -1,0 +1,336 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		PC0100010000000000000001 /* PhotoCleanerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200010000000000000001 /* PhotoCleanerApp.swift */; };
+		PC0100020000000000000001 /* PhotoCleanerModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200020000000000000001 /* PhotoCleanerModels.swift */; };
+		PC0100030000000000000001 /* PhotoAIProviderConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200030000000000000001 /* PhotoAIProviderConfig.swift */; };
+		PC0100040000000000000001 /* PhotoAnalysisCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200040000000000000001 /* PhotoAnalysisCacheStore.swift */; };
+		PC0100050000000000000001 /* PhotoImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200050000000000000001 /* PhotoImageLoader.swift */; };
+		PC0100060000000000000001 /* PhotoSourceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200060000000000000001 /* PhotoSourceService.swift */; };
+		PC0100070000000000000001 /* PhotoSimilarityEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200070000000000000001 /* PhotoSimilarityEngine.swift */; };
+		PC0100080000000000000001 /* PhotoVisionLLMClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200080000000000000001 /* PhotoVisionLLMClient.swift */; };
+		PC0100090000000000000001 /* PhotoCleanerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200090000000000000001 /* PhotoCleanerEngine.swift */; };
+		PC0100100000000000000001 /* PhotoCleanerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200100000000000000001 /* PhotoCleanerStore.swift */; };
+		PC0100110000000000000001 /* CleanerTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200110000000000000001 /* CleanerTheme.swift */; };
+		PC0100120000000000000001 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200120000000000000001 /* RootView.swift */; };
+		PC0100130000000000000001 /* GroupDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200130000000000000001 /* GroupDetailView.swift */; };
+		PC0100140000000000000001 /* PhotoLightboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200140000000000000001 /* PhotoLightboxView.swift */; };
+		PC0100150000000000000001 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200150000000000000001 /* AISettingsView.swift */; };
+		PC0100160000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = PC0200160000000000000001 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		PC0200000000000000000001 /* PhotoCleaner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoCleaner.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		PC0200010000000000000001 /* PhotoCleanerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCleanerApp.swift; sourceTree = "<group>"; };
+		PC0200020000000000000001 /* PhotoCleanerModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCleanerModels.swift; sourceTree = "<group>"; };
+		PC0200030000000000000001 /* PhotoAIProviderConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoAIProviderConfig.swift; sourceTree = "<group>"; };
+		PC0200040000000000000001 /* PhotoAnalysisCacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoAnalysisCacheStore.swift; sourceTree = "<group>"; };
+		PC0200050000000000000001 /* PhotoImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoImageLoader.swift; sourceTree = "<group>"; };
+		PC0200060000000000000001 /* PhotoSourceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoSourceService.swift; sourceTree = "<group>"; };
+		PC0200070000000000000001 /* PhotoSimilarityEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoSimilarityEngine.swift; sourceTree = "<group>"; };
+		PC0200080000000000000001 /* PhotoVisionLLMClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoVisionLLMClient.swift; sourceTree = "<group>"; };
+		PC0200090000000000000001 /* PhotoCleanerEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCleanerEngine.swift; sourceTree = "<group>"; };
+		PC0200100000000000000001 /* PhotoCleanerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCleanerStore.swift; sourceTree = "<group>"; };
+		PC0200110000000000000001 /* CleanerTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerTheme.swift; sourceTree = "<group>"; };
+		PC0200120000000000000001 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		PC0200130000000000000001 /* GroupDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailView.swift; sourceTree = "<group>"; };
+		PC0200140000000000000001 /* PhotoLightboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLightboxView.swift; sourceTree = "<group>"; };
+		PC0200150000000000000001 /* AISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISettingsView.swift; sourceTree = "<group>"; };
+		PC0200160000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		PC0200170000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		PC0300010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		PC0400000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				PC0400010000000000000001 /* PhotoCleaner */,
+				PC0400060000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		PC0400010000000000000001 /* PhotoCleaner */ = {
+			isa = PBXGroup;
+			children = (
+				PC0200010000000000000001 /* PhotoCleanerApp.swift */,
+				PC0400020000000000000001 /* Core */,
+				PC0400030000000000000001 /* State */,
+				PC0400040000000000000001 /* Theme */,
+				PC0400050000000000000001 /* Views */,
+				PC0200160000000000000001 /* Assets.xcassets */,
+				PC0200170000000000000001 /* Info.plist */,
+			);
+			path = PhotoCleaner;
+			sourceTree = "<group>";
+		};
+		PC0400020000000000000001 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				PC0200020000000000000001 /* PhotoCleanerModels.swift */,
+				PC0200030000000000000001 /* PhotoAIProviderConfig.swift */,
+				PC0200040000000000000001 /* PhotoAnalysisCacheStore.swift */,
+				PC0200050000000000000001 /* PhotoImageLoader.swift */,
+				PC0200060000000000000001 /* PhotoSourceService.swift */,
+				PC0200070000000000000001 /* PhotoSimilarityEngine.swift */,
+				PC0200080000000000000001 /* PhotoVisionLLMClient.swift */,
+				PC0200090000000000000001 /* PhotoCleanerEngine.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		PC0400030000000000000001 /* State */ = {
+			isa = PBXGroup;
+			children = (
+				PC0200100000000000000001 /* PhotoCleanerStore.swift */,
+			);
+			path = State;
+			sourceTree = "<group>";
+		};
+		PC0400040000000000000001 /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				PC0200110000000000000001 /* CleanerTheme.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+		PC0400050000000000000001 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				PC0200120000000000000001 /* RootView.swift */,
+				PC0200130000000000000001 /* GroupDetailView.swift */,
+				PC0200140000000000000001 /* PhotoLightboxView.swift */,
+				PC0200150000000000000001 /* AISettingsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		PC0400060000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				PC0200000000000000000001 /* PhotoCleaner.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		PC0500010000000000000001 /* PhotoCleaner */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = PC0800020000000000000001 /* Build configuration list for PBXNativeTarget "PhotoCleaner" */;
+			buildPhases = (
+				PC0600010000000000000001 /* Sources */,
+				PC0300010000000000000001 /* Frameworks */,
+				PC0700010000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PhotoCleaner;
+			productName = PhotoCleaner;
+			productReference = PC0200000000000000000001 /* PhotoCleaner.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		PC0000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					PC0500010000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = PC0800010000000000000001 /* Build configuration list for PBXProject "PhotoCleaner" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = zh-Hans;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				zh-Hans,
+				en,
+				Base,
+			);
+			mainGroup = PC0400000000000000000001;
+			productRefGroup = PC0400060000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				PC0500010000000000000001 /* PhotoCleaner */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		PC0700010000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				PC0100160000000000000001 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		PC0600010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				PC0100010000000000000001 /* PhotoCleanerApp.swift in Sources */,
+				PC0100020000000000000001 /* PhotoCleanerModels.swift in Sources */,
+				PC0100030000000000000001 /* PhotoAIProviderConfig.swift in Sources */,
+				PC0100040000000000000001 /* PhotoAnalysisCacheStore.swift in Sources */,
+				PC0100050000000000000001 /* PhotoImageLoader.swift in Sources */,
+				PC0100060000000000000001 /* PhotoSourceService.swift in Sources */,
+				PC0100070000000000000001 /* PhotoSimilarityEngine.swift in Sources */,
+				PC0100080000000000000001 /* PhotoVisionLLMClient.swift in Sources */,
+				PC0100090000000000000001 /* PhotoCleanerEngine.swift in Sources */,
+				PC0100100000000000000001 /* PhotoCleanerStore.swift in Sources */,
+				PC0100110000000000000001 /* CleanerTheme.swift in Sources */,
+				PC0100120000000000000001 /* RootView.swift in Sources */,
+				PC0100130000000000000001 /* GroupDetailView.swift in Sources */,
+				PC0100140000000000000001 /* PhotoLightboxView.swift in Sources */,
+				PC0100150000000000000001 /* AISettingsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		PC0900010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		PC0900020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		PC0900030000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PhotoCleaner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.photocleaner.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		PC0900040000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PhotoCleaner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.photocleaner.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		PC0800010000000000000001 /* Build configuration list for PBXProject "PhotoCleaner" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				PC0900010000000000000001 /* Debug */,
+				PC0900020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		PC0800020000000000000001 /* Build configuration list for PBXNativeTarget "PhotoCleaner" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				PC0900030000000000000001 /* Debug */,
+				PC0900040000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = PC0000010000000000000001 /* Project object */;
+}

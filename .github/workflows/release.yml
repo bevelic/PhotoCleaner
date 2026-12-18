@@ -1,0 +1,75 @@
+name: Release iOS IPA
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Update Info.plist version
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.version.outputs.version }}" PhotoCleaner/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" PhotoCleaner/Info.plist
+
+      - name: Build unsigned IPA
+        run: |
+          chmod +x scripts/build_ipa.sh
+          ./scripts/build_ipa.sh Release
+          TAG="${{ steps.version.outputs.tag }}"
+          mkdir -p dist
+          cp build/PhotoCleaner.ipa "dist/PhotoCleaner-${TAG}-ios-unsigned.ipa"
+          (cd dist && shasum -a 256 "PhotoCleaner-${TAG}-ios-unsigned.ipa" > "PhotoCleaner-${TAG}-ios.sha256.txt")
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          NOTES_FILE=".github/release-notes/${TAG}.md"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+            if [[ -f "$NOTES_FILE" ]]; then
+              gh release edit "${TAG}" --title "PhotoCleaner ${TAG}" --notes-file "$NOTES_FILE"
+            fi
+          else
+            if [[ -f "$NOTES_FILE" ]]; then
+              gh release create "${TAG}" dist/* \
+                --title "PhotoCleaner ${TAG}" \
+                --notes-file "$NOTES_FILE"
+            else
+              gh release create "${TAG}" dist/* \
+                --title "PhotoCleaner ${TAG}" \
+                --generate-notes
+            fi
+          fi
