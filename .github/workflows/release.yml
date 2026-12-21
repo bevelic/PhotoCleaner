@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     name: Build Unsigned iOS IPA
@@ -25,6 +29,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Show Xcode version
+        run: xcodebuild -version
+
       - name: Resolve version
         id: version
         run: |
@@ -33,43 +40,95 @@ jobs:
           else
             TAG="${GITHUB_REF_NAME}"
           fi
+          TAG="${TAG#refs/tags/}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+ ]]; then
+            echo "Error: Release tag must start with 'v' followed by a version number (e.g. v1.0.0), got: ${TAG}" >&2
+            exit 1
+          fi
           VERSION="${TAG#v}"
+          SHORT_VERSION="${VERSION%%-*}"
+          IS_PRERELEASE="false"
+          if [[ "$TAG" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "short_version=${SHORT_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
 
       - name: Update Info.plist version
         run: |
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.version.outputs.version }}" PhotoCleaner/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.version.outputs.short_version }}" PhotoCleaner/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" PhotoCleaner/Info.plist
 
       - name: Build unsigned IPA
+        env:
+          MARKETING_VERSION: ${{ steps.version.outputs.short_version }}
+          CURRENT_PROJECT_VERSION: ${{ github.run_number }}
         run: |
           chmod +x scripts/build_ipa.sh
           ./scripts/build_ipa.sh Release
           TAG="${{ steps.version.outputs.tag }}"
+          rm -rf dist
           mkdir -p dist
           cp build/PhotoCleaner.ipa "dist/PhotoCleaner-${TAG}-ios-unsigned.ipa"
           (cd dist && shasum -a 256 "PhotoCleaner-${TAG}-ios-unsigned.ipa" > "PhotoCleaner-${TAG}-ios.sha256.txt")
+          ls -lh dist
 
-      - name: Create GitHub Release
+      - name: Upload IPA workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotoCleaner-${{ steps.version.outputs.tag }}-ios-unsigned
+          path: dist/*
+          retention-days: 30
+
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.version.outputs.tag }}"
+          IS_PRERELEASE="${{ steps.version.outputs.is_prerelease }}"
           NOTES_FILE=".github/release-notes/${TAG}.md"
+          RENDERED_NOTES="/tmp/release-notes.md"
+
+          if [[ -f "$NOTES_FILE" ]]; then
+            cp "$NOTES_FILE" "$RENDERED_NOTES"
+          else
+            cat > "$RENDERED_NOTES" <<EOF
+          ## 安装说明（iOS 17.0+）
+
+          本版本为未签名 iOS IPA（\`PhotoCleaner-${TAG}-ios-unsigned.ipa\`），支持以下方式侧载安装：
+          - **AltStore / SideStore / Sideloadly / 爱思助手 / 牛蛙助手**：导入 IPA 并使用个人 Apple ID 重签安装
+          - **TrollStore**：支持永久免签安装（兼容系统版本）
+
+          > SHA-256 校验值请查看附件 \`PhotoCleaner-${TAG}-ios.sha256.txt\`。
+          EOF
+            GENERATED_BODY="$(gh api \
+              -X POST \
+              "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f "tag_name=${TAG}" \
+              -f "target_commitish=${GITHUB_SHA}" \
+              --jq '.body' 2>/dev/null || true)"
+            if [[ -n "$GENERATED_BODY" ]]; then
+              printf '\n---\n\n%s\n' "$GENERATED_BODY" >> "$RENDERED_NOTES"
+            fi
+          fi
+
+          EXTRA_FLAGS=()
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            EXTRA_FLAGS+=(--prerelease)
+          fi
+
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" dist/* --clobber
-            if [[ -f "$NOTES_FILE" ]]; then
-              gh release edit "${TAG}" --title "PhotoCleaner ${TAG}" --notes-file "$NOTES_FILE"
-            fi
+            gh release edit "${TAG}" \
+              --title "PhotoCleaner ${TAG}" \
+              --notes-file "$RENDERED_NOTES" \
+              ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"}
           else
-            if [[ -f "$NOTES_FILE" ]]; then
-              gh release create "${TAG}" dist/* \
-                --title "PhotoCleaner ${TAG}" \
-                --notes-file "$NOTES_FILE"
-            else
-              gh release create "${TAG}" dist/* \
-                --title "PhotoCleaner ${TAG}" \
-                --generate-notes
-            fi
+            gh release create "${TAG}" dist/* \
+              --target "${GITHUB_SHA}" \
+              --title "PhotoCleaner ${TAG}" \
+              --notes-file "$RENDERED_NOTES" \
+              ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"}
           fi
