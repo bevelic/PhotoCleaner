@@ -7,7 +7,10 @@ struct PhotoCleanerApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(store: store)
-                .tint(CleanerTheme.brandAccent)
+                .environment(\.cleanerAppearance, store.appearance)
+                .preferredColorScheme(store.appearance.theme.colorScheme)
+                .tint(store.appearance.resolvedAccent)
+                .id(store.languageRefreshID)
         }
     }
 }

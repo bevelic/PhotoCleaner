@@ -3,11 +3,24 @@ import Foundation
 public struct PhotoScanOutcome: Sendable {
     public let totalScannedPhotos: Int
     public let groups: [SimilarPhotoGroup]
+    public let screenshots: [PhotoItem]
+    public let blurryPhotos: [PhotoItem]
+    public let largeVideos: [PhotoItem]
     public let wasCancelled: Bool
 
-    public init(totalScannedPhotos: Int, groups: [SimilarPhotoGroup], wasCancelled: Bool) {
+    public init(
+        totalScannedPhotos: Int,
+        groups: [SimilarPhotoGroup],
+        screenshots: [PhotoItem] = [],
+        blurryPhotos: [PhotoItem] = [],
+        largeVideos: [PhotoItem] = [],
+        wasCancelled: Bool
+    ) {
         self.totalScannedPhotos = totalScannedPhotos
         self.groups = groups
+        self.screenshots = screenshots
+        self.blurryPhotos = blurryPhotos
+        self.largeVideos = largeVideos
         self.wasCancelled = wasCancelled
     }
 }
@@ -40,6 +53,10 @@ public final class PhotoCleanerEngine: @unchecked Sendable {
         onProgress: (@Sendable (PhotoScanProgress) -> Void)? = nil
     ) async throws -> PhotoScanOutcome {
         let items = try await sourceService.fetchPhotoLibraryItems(
+            albumIdentifier: options.albumIdentifier,
+            dateRange: options.dateRange,
+            includeLargeVideos: options.includeLargeVideos,
+            largeVideoMinBytes: options.largeVideoMinBytes,
             isCancelled: isCancelled,
             onProgress: onProgress
         )
@@ -48,10 +65,18 @@ public final class PhotoCleanerEngine: @unchecked Sendable {
             return PhotoScanOutcome(totalScannedPhotos: items.count, groups: [], wasCancelled: true)
         }
 
+        let largeVideos = items
+            .filter(\.isVideo)
+            .sorted { $0.fileSize > $1.fileSize }
+        let photoItems = items.filter { !$0.isVideo }
+        let screenshots = photoItems
+            .filter(\.isScreenshot)
+            .sorted { $0.creationDate > $1.creationDate }
+
         let simEngine = similarityEngine
-        var groups = await Task.detached(priority: .userInitiated) {
-            simEngine.findSimilarGroups(
-                items: items,
+        let analysis = await Task.detached(priority: .userInitiated) {
+            simEngine.analyzePhotos(
+                items: photoItems,
                 options: options,
                 isCancelled: isCancelled,
                 onProgress: onProgress
@@ -61,6 +86,8 @@ public final class PhotoCleanerEngine: @unchecked Sendable {
         if isCancelled() {
             return PhotoScanOutcome(totalScannedPhotos: items.count, groups: [], wasCancelled: true)
         }
+
+        var groups = analysis.groups
 
         if let modelName = activeModelName, !modelName.isEmpty {
             for idx in groups.indices {
@@ -73,7 +100,60 @@ public final class PhotoCleanerEngine: @unchecked Sendable {
         return PhotoScanOutcome(
             totalScannedPhotos: items.count,
             groups: groups,
+            screenshots: screenshots,
+            blurryPhotos: analysis.blurryPhotos,
+            largeVideos: largeVideos,
             wasCancelled: false
+        )
+    }
+
+    // MARK: - Pre-flight AI Usage Estimate
+
+    public func estimateAIBatch(
+        groups: [SimilarPhotoGroup],
+        profile: PhotoAIProfile,
+        options: PhotoScanOptions,
+        forceReanalyze: Bool = false
+    ) -> PhotoAIBatchEstimate {
+        var cachedCount = 0
+        var pendingGroups = 0
+        var pendingPhotos = 0
+
+        for group in groups {
+            if !forceReanalyze, cacheStore.result(for: group.id, model: profile.model) != nil {
+                cachedCount += 1
+            } else {
+                pendingGroups += 1
+                pendingPhotos += group.photos.count
+            }
+        }
+
+        let preset = options.analysisResolutionPreset
+        let avgBytesPerPhoto: Int64
+        let estTokensPerPhoto: Int
+        switch preset {
+        case .economy:
+            avgBytesPerPhoto = 95_000
+            estTokensPerPhoto = 520
+        case .standard:
+            avgBytesPerPhoto = 240_000
+            estTokensPerPhoto = 1100
+        case .original:
+            avgBytesPerPhoto = 1_400_000
+            estTokensPerPhoto = 2200
+        }
+
+        let estimatedPayloadBytes = Int64(pendingPhotos) * avgBytesPerPhoto
+        let estimatedPromptTokens = pendingGroups * 320 + pendingPhotos * estTokensPerPhoto
+
+        return PhotoAIBatchEstimate(
+            totalGroups: groups.count,
+            cachedGroups: cachedCount,
+            pendingGroups: pendingGroups,
+            pendingPhotoCount: pendingPhotos,
+            estimatedPayloadBytes: estimatedPayloadBytes,
+            estimatedPromptTokens: estimatedPromptTokens,
+            resolutionLabel: preset.shortTitle
         )
     }
 

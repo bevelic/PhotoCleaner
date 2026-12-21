@@ -5,7 +5,9 @@ struct GroupDetailView: View {
     let groupID: String
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.cleanerAppearance) private var appearance
     @State private var inspectingPhoto: PhotoItem?
+    @State private var showCompareView = false
 
     private var group: SimilarPhotoGroup? {
         store.similarGroups.first { $0.id == groupID }
@@ -19,46 +21,49 @@ struct GroupDetailView: View {
     var body: some View {
         Group {
             if let group {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        headerCard(group)
+                ZStack {
+                    CleanerCanvasBackground()
 
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(Array(group.photos.enumerated()), id: \.element.id) { idx, photo in
-                                let isMarkedDelete = store.selectedForDeletion.contains(photo.id)
-                                let isAIBest = group.aiResult?.bestPhotoID == photo.id
-                                let isLocalBest = group.aiResult == nil && group.localBestPhotoID == photo.id
-                                let eval = group.aiResult?.evaluations[photo.id]
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            headerCard(group)
 
-                                PhotoGridCard(
-                                    index: idx + 1,
-                                    photo: photo,
-                                    isMarkedForDeletion: isMarkedDelete,
-                                    isAIBest: isAIBest,
-                                    isLocalBest: isLocalBest,
-                                    evaluation: eval,
-                                    loader: store.engine.imageLoader,
-                                    onToggleDeletion: {
-                                        withAnimation(.snappy) {
-                                            store.toggleDeletion(for: photo.id)
+                            LazyVGrid(columns: columns, spacing: 12) {
+                                ForEach(Array(group.photos.enumerated()), id: \.element.id) { idx, photo in
+                                    let isMarkedDelete = store.selectedForDeletion.contains(photo.id)
+                                    let isAIBest = group.aiResult?.bestPhotoID == photo.id
+                                    let isLocalBest = group.aiResult == nil && group.localBestPhotoID == photo.id
+                                    let eval = group.aiResult?.evaluations[photo.id]
+
+                                    PhotoGridCard(
+                                        index: idx + 1,
+                                        photo: photo,
+                                        isMarkedForDeletion: isMarkedDelete,
+                                        isAIBest: isAIBest,
+                                        isLocalBest: isLocalBest,
+                                        evaluation: eval,
+                                        loader: store.engine.imageLoader,
+                                        onToggleDeletion: {
+                                            withAnimation(.snappy) {
+                                                store.toggleDeletion(for: photo.id)
+                                            }
+                                        },
+                                        onKeepOnlyThis: {
+                                            withAnimation(.snappy) {
+                                                store.keepOnlyPhoto(photo.id, in: group)
+                                            }
+                                        },
+                                        onInspect: {
+                                            inspectingPhoto = photo
                                         }
-                                    },
-                                    onKeepOnlyThis: {
-                                        withAnimation(.snappy) {
-                                            store.keepOnlyPhoto(photo.id, in: group)
-                                        }
-                                    },
-                                    onInspect: {
-                                        inspectingPhoto = photo
-                                    }
-                                )
+                                    )
+                                }
                             }
                         }
+                        .padding(16)
                     }
-                    .padding(16)
                 }
-                .background(Color(.systemGroupedBackground))
-                .navigationTitle("\(group.photos.count) 张相似照片")
+                .navigationTitle(L10n.t("\(group.photos.count) 张相似照片", "\(group.photos.count) Similar Photos"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -68,8 +73,11 @@ struct GroupDetailView: View {
                             if store.analyzingSingleGroupID == group.id {
                                 ProgressView()
                             } else {
-                                Label(group.aiResult == nil ? "AI 分析" : "重新分析", systemImage: "sparkles")
-                                    .font(.subheadline.weight(.semibold))
+                                Label(
+                                    group.aiResult == nil ? L10n.t("AI 分析", "AI Analyze") : L10n.t("重新分析", "Re-analyze"),
+                                    systemImage: "sparkles"
+                                )
+                                .font(.subheadline.weight(.semibold))
                             }
                         }
                         .disabled(store.analyzingSingleGroupID != nil || store.isAnalyzingWithAI)
@@ -82,8 +90,17 @@ struct GroupDetailView: View {
                         store: store
                     )
                 }
+                .fullScreenCover(isPresented: $showCompareView) {
+                    PhotoCompareView(group: group, store: store)
+                }
             } else {
-                ContentUnavailableView("此分组已清理完成", systemImage: "checkmark.circle.fill")
+                ZStack {
+                    CleanerCanvasBackground()
+                    ContentUnavailableView(
+                        L10n.t("此分组已清理完成", "Group Cleaned"),
+                        systemImage: "checkmark.circle.fill"
+                    )
+                }
             }
         }
     }
@@ -92,7 +109,10 @@ struct GroupDetailView: View {
     private func headerCard(_ group: SimilarPhotoGroup) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                BadgePill(text: "可省 \(ByteFormat.string(from: group.reclaimableBytes))", color: CleanerTheme.brandAccent)
+                BadgePill(
+                    text: L10n.t("可省 \(ByteFormat.string(from: group.reclaimableBytes))", "Save \(ByteFormat.string(from: group.reclaimableBytes))"),
+                    color: appearance.resolvedAccent
+                )
                 Spacer()
                 Text(group.captureDate.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption)
@@ -100,17 +120,31 @@ struct GroupDetailView: View {
             }
 
             HStack(spacing: 8) {
+                if group.photos.count >= 2 {
+                    Button {
+                        showCompareView = true
+                    } label: {
+                        Label(L10n.t("并排对比", "Compare"), systemImage: "rectangle.split.2x1")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(appearance.resolvedAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .foregroundStyle(appearance.resolvedAccent)
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 if let recID = group.recommendedBestID {
                     Button {
                         withAnimation(.snappy) {
                             store.keepOnlyPhoto(recID, in: group)
                         }
                     } label: {
-                        Label("仅留最佳", systemImage: "checkmark.circle")
+                        Label(L10n.t("仅留最佳", "Keep Best"), systemImage: "checkmark.circle")
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -121,11 +155,11 @@ struct GroupDetailView: View {
                     }
                     dismiss()
                 } label: {
-                    Label("不再提示", systemImage: "checkmark.shield")
+                    Label(L10n.t("不再提示", "Ignore"), systemImage: "checkmark.shield")
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -137,28 +171,35 @@ struct GroupDetailView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(CleanerTheme.brandAmber)
-                            Text("两张都很接近，建议人工确认")
+                            Text(L10n.t("两张都很接近，建议人工确认", "Very close scores — review recommended"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(CleanerTheme.brandAmber)
                             Spacer()
-                            BadgePill(text: "分差 \(marginText) 分", color: CleanerTheme.brandAmber)
+                            BadgePill(text: L10n.t("分差 \(marginText) 分", "Diff \(marginText)"), color: CleanerTheme.brandAmber)
                         }
                         Text(ai.summaryReason)
                             .font(.subheadline)
-                        Text("为防误删，本组未自动勾选；点击照片可放大对比细节，或直接点「仅留此张」。")
+                        Text(L10n.t("为防误删，本组未自动勾选；可点击「并排对比」同步放大细节，或直接点「仅留此张」。", "Not auto-selected to prevent accidental deletion. Use Compare to zoom side-by-side."))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                     .padding(11)
                     .background(CleanerTheme.brandAmber.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 5) {
                             Image(systemName: "sparkles")
                                 .foregroundStyle(CleanerTheme.brandEmerald)
-                            Text("AI 选片结论（\(ai.modelUsed)）")
+                            Text(L10n.t("AI 选片结论（\(ai.modelUsed)）", "AI Pick (\(ai.modelUsed))"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(CleanerTheme.brandEmerald)
+                                .lineLimit(1)
+                            Spacer()
+                            if let usage = ai.tokenUsage, usage.totalTokens > 0 {
+                                Text("\(usage.totalTokens) tok")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         Text(ai.summaryReason)
                             .font(.subheadline)
@@ -171,7 +212,7 @@ struct GroupDetailView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.circle.fill")
                         .foregroundStyle(CleanerTheme.brandCoral)
-                    Text("分析失败：\(err)")
+                    Text(L10n.t("分析失败：\(err)", "Analysis failed: \(err)"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -179,13 +220,13 @@ struct GroupDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(CleanerTheme.brandCoral.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             } else {
-                Text("当前已按本机人脸优先清晰度标出参考最佳；点击右上角「AI 分析」可让视觉大模型精细对比表情。")
+                Text(L10n.t("当前已按本机人脸优先清晰度标出参考最佳；点击右上角「AI 分析」可让视觉大模型精细对比表情。", "Local face-priority sharpness best is highlighted. Tap AI Analyze to evaluate expressions."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .cleanerCard(cornerRadius: 16)
     }
 }
 
@@ -200,6 +241,8 @@ private struct PhotoGridCard: View {
     let onToggleDeletion: () -> Void
     let onKeepOnlyThis: () -> Void
     let onInspect: () -> Void
+
+    @Environment(\.cleanerAppearance) private var appearance
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -216,14 +259,14 @@ private struct PhotoGridCard: View {
                             .background(.ultraThinMaterial, in: Capsule())
 
                         if isAIBest {
-                            Label("AI 最佳", systemImage: "sparkles")
+                            Label(L10n.t("AI 最佳", "AI Best"), systemImage: "sparkles")
                                 .font(.caption2.weight(.bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2.5)
                                 .background(CleanerTheme.brandEmerald, in: Capsule())
                         } else if isLocalBest {
-                            Text("清晰优先")
+                            Text(L10n.t("清晰优先", "Sharpest"))
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
@@ -245,7 +288,7 @@ private struct PhotoGridCard: View {
                     .padding(7)
                 }
                 .overlay(alignment: .bottom) {
-                    HStack {
+                    HStack(spacing: 4) {
                         if photo.isCloudAsset {
                             Image(systemName: "icloud")
                                 .font(.caption2)
@@ -258,6 +301,27 @@ private struct PhotoGridCard: View {
                                 .foregroundStyle(CleanerTheme.brandCoral)
                                 .padding(5)
                                 .background(.ultraThinMaterial, in: Circle())
+                        }
+                        if photo.isLivePhoto {
+                            Text("LIVE")
+                                .font(.system(size: 9, weight: .bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2.5)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                        if photo.isRAW {
+                            Text("RAW")
+                                .font(.system(size: 9, weight: .bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2.5)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                        if photo.isHDR {
+                            Text("HDR")
+                                .font(.system(size: 9, weight: .bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2.5)
+                                .background(.ultraThinMaterial, in: Capsule())
                         }
                         Spacer()
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -296,7 +360,7 @@ private struct PhotoGridCard: View {
                 Button(action: onToggleDeletion) {
                     HStack(spacing: 4) {
                         Image(systemName: isMarkedForDeletion ? "trash.fill" : "checkmark.circle.fill")
-                        Text(isMarkedForDeletion ? "待清理" : "保留")
+                        Text(isMarkedForDeletion ? L10n.t("待清理", "Delete") : L10n.t("保留", "Keep"))
                             .font(.caption.weight(.semibold))
                     }
                     .foregroundStyle(isMarkedForDeletion ? CleanerTheme.brandCoral : CleanerTheme.brandEmerald)
@@ -305,20 +369,17 @@ private struct PhotoGridCard: View {
 
                 Spacer()
 
-                Button("仅留此张", action: onKeepOnlyThis)
+                Button(L10n.t("仅留此张", "Keep Only"), action: onKeepOnlyThis)
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(CleanerTheme.brandAccent)
+                    .foregroundStyle(appearance.resolvedAccent)
             }
         }
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(
-                    isMarkedForDeletion ? CleanerTheme.brandCoral.opacity(0.6) : (isAIBest ? CleanerTheme.brandEmerald.opacity(0.7) : Color.clear),
-                    lineWidth: 1.5
-                )
+        .cleanerCard(
+            cornerRadius: 16,
+            isHighlighted: isMarkedForDeletion || isAIBest,
+            highlightColor: isMarkedForDeletion ? CleanerTheme.brandCoral : CleanerTheme.brandEmerald
         )
     }
 }

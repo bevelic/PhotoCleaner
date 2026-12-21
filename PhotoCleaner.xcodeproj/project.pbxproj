@@ -24,6 +24,10 @@
 		PC0100150000000000000001 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200150000000000000001 /* AISettingsView.swift */; };
 		PC0100160000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = PC0200160000000000000001 /* Assets.xcassets */; };
 		PC0100170000000000000001 /* PhotoIgnoredGroupsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200180000000000000001 /* PhotoIgnoredGroupsStore.swift */; };
+		PC0100180000000000000001 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200190000000000000001 /* Localization.swift */; };
+		PC0100190000000000000001 /* CleanupHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200200000000000000001 /* CleanupHistoryStore.swift */; };
+		PC0100200000000000000001 /* PhotoCompareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200210000000000000001 /* PhotoCompareView.swift */; };
+		PC0100210000000000000001 /* AppSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200220000000000000001 /* AppSettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -46,6 +50,10 @@
 		PC0200160000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		PC0200170000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		PC0200180000000000000001 /* PhotoIgnoredGroupsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoIgnoredGroupsStore.swift; sourceTree = "<group>"; };
+		PC0200190000000000000001 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
+		PC0200200000000000000001 /* CleanupHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanupHistoryStore.swift; sourceTree = "<group>"; };
+		PC0200210000000000000001 /* PhotoCompareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCompareView.swift; sourceTree = "<group>"; };
+		PC0200220000000000000001 /* AppSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -93,6 +101,8 @@
 				PC0200080000000000000001 /* PhotoVisionLLMClient.swift */,
 				PC0200090000000000000001 /* PhotoCleanerEngine.swift */,
 				PC0200180000000000000001 /* PhotoIgnoredGroupsStore.swift */,
+				PC0200190000000000000001 /* Localization.swift */,
+				PC0200200000000000000001 /* CleanupHistoryStore.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -120,6 +130,8 @@
 				PC0200130000000000000001 /* GroupDetailView.swift */,
 				PC0200140000000000000001 /* PhotoLightboxView.swift */,
 				PC0200150000000000000001 /* AISettingsView.swift */,
+				PC0200210000000000000001 /* PhotoCompareView.swift */,
+				PC0200220000000000000001 /* AppSettingsView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -218,6 +230,10 @@
 				PC0100140000000000000001 /* PhotoLightboxView.swift in Sources */,
 				PC0100150000000000000001 /* AISettingsView.swift in Sources */,
 				PC0100170000000000000001 /* PhotoIgnoredGroupsStore.swift in Sources */,
+				PC0100180000000000000001 /* Localization.swift in Sources */,
+				PC0100190000000000000001 /* CleanupHistoryStore.swift in Sources */,
+				PC0100200000000000000001 /* PhotoCompareView.swift in Sources */,
+				PC0100210000000000000001 /* AppSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -269,7 +285,7 @@
 				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PhotoCleaner/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -277,7 +293,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.photocleaner.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -294,7 +310,7 @@
 				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PhotoCleaner/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -302,7 +318,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.photocleaner.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

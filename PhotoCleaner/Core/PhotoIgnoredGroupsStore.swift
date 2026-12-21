@@ -15,16 +15,41 @@ public struct IgnoredPhotoGroupRecord: Identifiable, Codable, Hashable, Sendable
     }
 }
 
+public struct IgnoredPhotoItemRecord: Identifiable, Codable, Hashable, Sendable {
+    public let id: String
+    public let displayName: String
+    public let createdAt: Date
+
+    public init(id: String, displayName: String, createdAt: Date = Date()) {
+        self.id = id
+        self.displayName = displayName
+        self.createdAt = createdAt
+    }
+}
+
 /// Persists user-confirmed photo groups (either explicitly ignored or kept subsets after partial cleanup)
-/// so they will never reappear in future PhotoCleaner scans unless manually restored.
+/// and individual photos (screenshots, blurry shots, large videos) so they never reappear unless restored.
 public final class PhotoIgnoredGroupsStore: @unchecked Sendable {
     private struct StoragePayload: Codable {
         var groups: [IgnoredPhotoGroupRecord]
+        var items: [IgnoredPhotoItemRecord]
+
+        init(groups: [IgnoredPhotoGroupRecord] = [], items: [IgnoredPhotoItemRecord] = []) {
+            self.groups = groups
+            self.items = items
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.groups = try container.decodeIfPresent([IgnoredPhotoGroupRecord].self, forKey: .groups) ?? []
+            self.items = try container.decodeIfPresent([IgnoredPhotoItemRecord].self, forKey: .items) ?? []
+        }
     }
 
     private let fileURL: URL
     private let lock = NSLock()
     private var groups: [IgnoredPhotoGroupRecord] = []
+    private var items: [IgnoredPhotoItemRecord] = []
 
     public static var defaultStorageURL: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -36,7 +61,9 @@ public final class PhotoIgnoredGroupsStore: @unchecked Sendable {
 
     public init(fileURL: URL = PhotoIgnoredGroupsStore.defaultStorageURL) {
         self.fileURL = fileURL
-        self.groups = Self.load(from: fileURL).groups
+        let payload = Self.load(from: fileURL)
+        self.groups = payload.groups
+        self.items = payload.items
     }
 
     public func allIgnoredGroups() -> [IgnoredPhotoGroupRecord] {
@@ -45,10 +72,16 @@ public final class PhotoIgnoredGroupsStore: @unchecked Sendable {
         return groups
     }
 
+    public func allIgnoredItems() -> [IgnoredPhotoItemRecord] {
+        lock.lock()
+        defer { lock.unlock() }
+        return items
+    }
+
     public var totalIgnoredCount: Int {
         lock.lock()
         defer { lock.unlock() }
-        return groups.count
+        return groups.count + items.count
     }
 
     public func ignoreGroup(photoIDs: [String], displayTitle: String) {
@@ -63,6 +96,15 @@ public final class PhotoIgnoredGroupsStore: @unchecked Sendable {
         }
     }
 
+    public func ignoreItem(id: String, displayName: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        if !items.contains(where: { $0.id == id }) {
+            items.insert(IgnoredPhotoItemRecord(id: id, displayName: displayName), at: 0)
+            saveLocked()
+        }
+    }
+
     public func removeIgnoredGroup(id: String) {
         lock.lock()
         defer { lock.unlock() }
@@ -70,22 +112,34 @@ public final class PhotoIgnoredGroupsStore: @unchecked Sendable {
         saveLocked()
     }
 
+    public func removeIgnoredItem(id: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        items.removeAll { $0.id == id }
+        saveLocked()
+    }
+
     public func clearAll() {
         lock.lock()
         defer { lock.unlock() }
         groups.removeAll()
+        items.removeAll()
         saveLocked()
     }
 
-    /// Returns true if every photo in the candidate group belongs to a previously confirmed-ignored group.
+    /// Returns true if every photo in the candidate group belongs to a previously confirmed-ignored group or ignored items.
     public func isGroupIgnored(photoIDs: [String]) -> Bool {
         let candidateSet = Set(photoIDs)
         guard !candidateSet.isEmpty else { return false }
 
         lock.lock()
         let snapshotGroups = groups
+        let snapshotItemIDs = Set(items.map(\.id))
         lock.unlock()
 
+        if candidateSet.isSubset(of: snapshotItemIDs) {
+            return true
+        }
         for group in snapshotGroups {
             let ignoredSet = Set(group.photoIDs)
             if candidateSet.isSubset(of: ignoredSet) {
@@ -95,13 +149,19 @@ public final class PhotoIgnoredGroupsStore: @unchecked Sendable {
         return false
     }
 
+    public func isItemIgnored(id: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return items.contains { $0.id == id }
+    }
+
     private func saveLocked() {
         let dir = fileURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        let payload = StoragePayload(groups: groups)
+        let payload = StoragePayload(groups: groups, items: items)
         if let data = try? encoder.encode(payload) {
             try? data.write(to: fileURL, options: [.atomic])
         }
@@ -109,10 +169,10 @@ public final class PhotoIgnoredGroupsStore: @unchecked Sendable {
 
     private static func load(from url: URL) -> StoragePayload {
         guard let data = try? Data(contentsOf: url) else {
-            return StoragePayload(groups: [])
+            return StoragePayload()
         }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode(StoragePayload.self, from: data)) ?? StoragePayload(groups: [])
+        return (try? decoder.decode(StoragePayload.self, from: data)) ?? StoragePayload()
     }
 }

@@ -26,6 +26,9 @@ struct AISettingsView: View {
     @State private var isTesting = false
     @State private var testMessage: String?
     @State private var testSucceeded = false
+    @State private var feedbackBannerMessage: String?
+    @State private var feedbackBannerIsSuccess = true
+    @State private var feedbackRemainingSeconds = 5
 
     private var detectedProvider: VisionProviderPreset {
         VisionProviderPreset.detect(baseURL: draftBaseURL, apiProtocol: draftProtocol)
@@ -269,8 +272,54 @@ struct AISettingsView: View {
                     }
                 }
             }
-            .navigationTitle("大模型配置")
+            .navigationTitle(L10n.t("大模型配置", "Vision AI Models"))
             .navigationBarTitleDisplayMode(.inline)
+            .overlay(alignment: .top) {
+                if let banner = feedbackBannerMessage {
+                    let tint = feedbackBannerIsSuccess ? CleanerTheme.brandEmerald : CleanerTheme.brandCoral
+                    HStack(spacing: 9) {
+                        Image(systemName: feedbackBannerIsSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(tint)
+                        Text(banner)
+                            .font(.caption.weight(.medium))
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.14))
+                            .frame(width: 1, height: 14)
+                        Text("\(feedbackRemainingSeconds)s")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        ToastCloseButton {
+                            withAnimation(.snappy) {
+                                feedbackBannerMessage = nil
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .liquidGlassToast(tint: tint, isCapsule: banner.count <= 26)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: "\(feedbackBannerIsSuccess)-\(banner)") {
+                        feedbackRemainingSeconds = 5
+                        for remaining in stride(from: 4, through: 0, by: -1) {
+                            try? await Task.sleep(for: .seconds(1))
+                            if Task.isCancelled { return }
+                            if remaining == 0 {
+                                withAnimation(.snappy) {
+                                    feedbackBannerMessage = nil
+                                }
+                            } else {
+                                feedbackRemainingSeconds = remaining
+                            }
+                        }
+                    }
+                }
+            }
+            .animation(.snappy, value: feedbackBannerMessage)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") {
@@ -398,9 +447,13 @@ struct AISettingsView: View {
                 let result = try await store.testAIProfile(profile, apiKey: key)
                 testSucceeded = true
                 testMessage = result
+                feedbackBannerIsSuccess = true
+                feedbackBannerMessage = result
             } catch {
                 testSucceeded = false
                 testMessage = error.localizedDescription
+                feedbackBannerIsSuccess = false
+                feedbackBannerMessage = error.localizedDescription
             }
             isTesting = false
         }
@@ -428,7 +481,10 @@ struct AISettingsView: View {
                 let models = try await store.fetchAIModels(profile: profile, apiKey: key)
                 availableModels = models
                 modelFetchFailed = false
-                modelFetchHint = "已获取 \(models.count) 个可用模型，请在上方选择。"
+                let msg = L10n.t("已获取 \(models.count) 个可用模型，请在上方选择。", "Fetched \(models.count) available models.")
+                modelFetchHint = msg
+                feedbackBannerIsSuccess = true
+                feedbackBannerMessage = msg
                 let trimmed = draftModel.trimmingCharacters(in: .whitespacesAndNewlines)
                 if (trimmed.isEmpty || trimmed == "vision-model"), let first = models.first {
                     draftModel = first
@@ -436,6 +492,8 @@ struct AISettingsView: View {
             } catch {
                 modelFetchFailed = true
                 modelFetchHint = error.localizedDescription
+                feedbackBannerIsSuccess = false
+                feedbackBannerMessage = error.localizedDescription
             }
             isFetchingModels = false
         }
