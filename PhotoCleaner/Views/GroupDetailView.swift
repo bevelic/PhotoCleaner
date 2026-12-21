@@ -8,6 +8,7 @@ struct GroupDetailView: View {
     @Environment(\.cleanerAppearance) private var appearance
     @State private var inspectingPhoto: PhotoItem?
     @State private var showCompareView = false
+    @State private var compareSelectedIDs: [String] = []
 
     private var group: SimilarPhotoGroup? {
         store.similarGroups.first { $0.id == groupID }
@@ -21,12 +22,16 @@ struct GroupDetailView: View {
     var body: some View {
         Group {
             if let group {
+                let validCompareIDs = compareSelectedIDs.filter { id in
+                    group.photos.contains(where: { $0.id == id })
+                }
+
                 ZStack {
                     CleanerCanvasBackground()
 
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
-                            headerCard(group)
+                            headerCard(group, validCompareIDs: validCompareIDs)
 
                             LazyVGrid(columns: columns, spacing: 12) {
                                 ForEach(Array(group.photos.enumerated()), id: \.element.id) { idx, photo in
@@ -34,6 +39,7 @@ struct GroupDetailView: View {
                                     let isAIBest = group.aiResult?.bestPhotoID == photo.id
                                     let isLocalBest = group.aiResult == nil && group.localBestPhotoID == photo.id
                                     let eval = group.aiResult?.evaluations[photo.id]
+                                    let compareOrder = validCompareIDs.firstIndex(of: photo.id).map { $0 + 1 }
 
                                     PhotoGridCard(
                                         index: idx + 1,
@@ -41,6 +47,7 @@ struct GroupDetailView: View {
                                         isMarkedForDeletion: isMarkedDelete,
                                         isAIBest: isAIBest,
                                         isLocalBest: isLocalBest,
+                                        compareOrder: compareOrder,
                                         evaluation: eval,
                                         loader: store.engine.imageLoader,
                                         onToggleDeletion: {
@@ -51,6 +58,11 @@ struct GroupDetailView: View {
                                         onKeepOnlyThis: {
                                             withAnimation(.snappy) {
                                                 store.keepOnlyPhoto(photo.id, in: group)
+                                            }
+                                        },
+                                        onToggleCompare: {
+                                            withAnimation(.snappy) {
+                                                toggleCompareSelection(photo.id, in: group)
                                             }
                                         },
                                         onInspect: {
@@ -91,7 +103,11 @@ struct GroupDetailView: View {
                     )
                 }
                 .fullScreenCover(isPresented: $showCompareView) {
-                    PhotoCompareView(group: group, store: store)
+                    PhotoCompareView(
+                        group: group,
+                        initialPhotoIDs: validCompareIDs,
+                        store: store
+                    )
                 }
             } else {
                 ZStack {
@@ -105,8 +121,33 @@ struct GroupDetailView: View {
         }
     }
 
+    private func toggleCompareSelection(_ id: String, in group: SimilarPhotoGroup) {
+        var current = compareSelectedIDs.filter { existing in
+            group.photos.contains(where: { $0.id == existing })
+        }
+        if let idx = current.firstIndex(of: id) {
+            current.remove(at: idx)
+        } else {
+            if current.count >= 4 {
+                current.removeFirst()
+            }
+            current.append(id)
+        }
+        compareSelectedIDs = current
+    }
+
+    private func compareButtonLabel(count: Int) -> String {
+        switch count {
+        case 2: return L10n.t("双图对比 (2)", "Compare (2)")
+        case 3: return L10n.t("三图对比 (3)", "Compare (3)")
+        case 4: return L10n.t("四图对比 (4)", "Compare (4)")
+        default: return L10n.t("双图对比", "Compare")
+        }
+    }
+
     @ViewBuilder
-    private func headerCard(_ group: SimilarPhotoGroup) -> some View {
+    private func headerCard(_ group: SimilarPhotoGroup, validCompareIDs: [String]) -> some View {
+        let hasMultiCompareSelection = validCompareIDs.count >= 2
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 BadgePill(
@@ -124,12 +165,23 @@ struct GroupDetailView: View {
                     Button {
                         showCompareView = true
                     } label: {
-                        Label(L10n.t("并排对比", "Compare"), systemImage: "rectangle.split.2x1")
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(appearance.resolvedAccent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .foregroundStyle(appearance.resolvedAccent)
+                        Label(
+                            compareButtonLabel(count: validCompareIDs.count),
+                            systemImage: validCompareIDs.count >= 3 ? "square.grid.2x2" : "rectangle.split.2x1"
+                        )
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .foregroundStyle(hasMultiCompareSelection ? .white : appearance.resolvedAccent)
+                        .background {
+                            if hasMultiCompareSelection {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(appearance.heroGradient)
+                            } else {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(appearance.resolvedAccent.opacity(0.15))
+                            }
+                        }
                     }
                     .buttonStyle(.plain)
                 }
@@ -144,7 +196,8 @@ struct GroupDetailView: View {
                             .font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(appearance.theme.controlFillColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(appearance.theme.controlBorderColor, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                 }
@@ -159,9 +212,34 @@ struct GroupDetailView: View {
                         .font(.caption.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(appearance.theme.controlFillColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(appearance.theme.controlBorderColor, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
+            }
+
+            if !validCompareIDs.isEmpty {
+                HStack {
+                    Text(L10n.t(
+                        "已选 \(validCompareIDs.count) 张用于对比（支持 2–4 张田字格对比）；点右下角放大图标可看全屏。",
+                        "\(validCompareIDs.count) selected for 2–4 grid compare. Tap expand icon for lightbox."
+                    ))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L10n.t("清除", "Clear")) {
+                        withAnimation(.snappy) {
+                            compareSelectedIDs = []
+                        }
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(appearance.resolvedAccent)
+                    .buttonStyle(.plain)
+                }
+            } else if group.photos.count >= 3 {
+                Text(L10n.t("轻点照片可选中 2–4 张进行田字格对比，双击或点右下角放大图标查看全屏原图。", "Tap 2–4 photos for grid compare; double-tap or tap expand icon for full-screen preview."))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
 
             if let ai = group.aiResult {
@@ -179,7 +257,7 @@ struct GroupDetailView: View {
                         }
                         Text(ai.summaryReason)
                             .font(.subheadline)
-                        Text(L10n.t("为防误删，本组未自动勾选；可点击「并排对比」同步放大细节，或直接点「仅留此张」。", "Not auto-selected to prevent accidental deletion. Use Compare to zoom side-by-side."))
+                        Text(L10n.t("为防误删，本组未自动勾选；可勾选 2–4 张点击「对比」同步放大细节，或直接点「仅留此张」。", "Not auto-selected to prevent accidental deletion. Select 2–4 photos to compare side-by-side."))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -236,10 +314,12 @@ private struct PhotoGridCard: View {
     let isMarkedForDeletion: Bool
     let isAIBest: Bool
     let isLocalBest: Bool
+    let compareOrder: Int?
     let evaluation: PhotoEvaluationItem?
     let loader: PhotoImageLoader
     let onToggleDeletion: () -> Void
     let onKeepOnlyThis: () -> Void
+    let onToggleCompare: () -> Void
     let onInspect: () -> Void
 
     @Environment(\.cleanerAppearance) private var appearance
@@ -248,15 +328,24 @@ private struct PhotoGridCard: View {
         VStack(alignment: .leading, spacing: 8) {
             AsyncPhotoThumbnail(photo: photo, maxDimension: 520, loader: loader)
                 .frame(maxWidth: .infinity)
-                .frame(height: 175)
+                .frame(height: 180)
                 .opacity(isMarkedForDeletion ? 0.6 : 1.0)
                 .overlay(alignment: .top) {
                     HStack(spacing: 4) {
-                        Text("#\(index)")
-                            .font(.caption2.weight(.bold).monospacedDigit())
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2.5)
-                            .background(.ultraThinMaterial, in: Capsule())
+                        if let order = compareOrder {
+                            Text(L10n.t("对比 #\(order)", "Cmp #\(order)"))
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6.5)
+                                .padding(.vertical, 2.5)
+                                .background(appearance.resolvedAccent, in: Capsule())
+                        } else {
+                            Text("#\(index)")
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2.5)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
 
                         if isAIBest {
                             Label(L10n.t("AI 最佳", "AI Best"), systemImage: "sparkles")
@@ -324,16 +413,20 @@ private struct PhotoGridCard: View {
                                 .background(.ultraThinMaterial, in: Capsule())
                         }
                         Spacer()
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.caption2.weight(.semibold))
-                            .padding(6)
-                            .background(.ultraThinMaterial, in: Circle())
+                        Button(action: onInspect) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.caption2.weight(.semibold))
+                                .padding(6)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(7)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .onTapGesture(perform: onInspect)
+                .onTapGesture(count: 2, perform: onInspect)
+                .onTapGesture(count: 1, perform: onToggleCompare)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
@@ -378,8 +471,10 @@ private struct PhotoGridCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .cleanerCard(
             cornerRadius: 16,
-            isHighlighted: isMarkedForDeletion || isAIBest,
-            highlightColor: isMarkedForDeletion ? CleanerTheme.brandCoral : CleanerTheme.brandEmerald
+            isHighlighted: compareOrder != nil || isMarkedForDeletion || isAIBest,
+            highlightColor: compareOrder != nil
+                ? appearance.resolvedAccent
+                : (isMarkedForDeletion ? CleanerTheme.brandCoral : CleanerTheme.brandEmerald)
         )
     }
 }

@@ -1,13 +1,18 @@
 import SwiftUI
 
+private struct IgnoredPreviewToken: Identifiable {
+    let id: String
+}
+
 struct RootView: View {
     @Bindable var store: PhotoCleanerStore
     @Environment(\.cleanerAppearance) private var appearance
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var filterUnanalyzedOnly = false
-    @State private var showIgnoredSheet = false
-    @State private var toastRemainingSeconds = 5
     @State private var inspectingSinglePhoto: PhotoItem?
+    @State private var previewingIgnoredPhoto: IgnoredPreviewToken?
+    @State private var expandedIgnoredGroupIDs: Set<String> = []
 
     private var displayedGroups: [SimilarPhotoGroup] {
         if filterUnanalyzedOnly {
@@ -18,7 +23,7 @@ struct RootView: View {
 
     private var currentSingleItems: [PhotoItem] {
         switch store.activeTab {
-        case .similar: return []
+        case .similar, .ignored: return []
         case .screenshots: return store.screenshots
         case .blurry: return store.blurryPhotos
         case .largeVideos: return store.largeVideos
@@ -38,11 +43,12 @@ struct RootView: View {
                             progressBanner(progress)
                         }
 
-                        if store.hasScanned && !store.isScanning {
-                            categoryTabStrip
-                        }
+                        // Always show 5-category tab bar so Ignored subpage is reachable even before scanning
+                        categoryTabStrip
 
-                        if !store.hasScanned && !store.isScanning {
+                        if store.activeTab == .ignored {
+                            ignoredSubpageSection
+                        } else if !store.hasScanned && !store.isScanning {
                             emptyScanPrompt
                         } else if store.hasScanned && !store.isScanning {
                             switch store.activeTab {
@@ -95,6 +101,9 @@ struct RootView: View {
                                 } else {
                                     singleCategoryGridSection(items: store.largeVideos, tab: .largeVideos)
                                 }
+
+                            case .ignored:
+                                EmptyView()
                             }
                         }
                     }
@@ -178,14 +187,17 @@ struct RootView: View {
             .sheet(isPresented: $store.showAppSettings) {
                 AppSettingsView(store: store)
             }
-            .sheet(isPresented: $showIgnoredSheet) {
-                IgnoredPhotosSheet(store: store)
-            }
             .fullScreenCover(item: $inspectingSinglePhoto) { photo in
                 PhotoLightboxView(
                     photos: currentSingleItems.isEmpty ? [photo] : currentSingleItems,
                     initialPhotoID: photo.id,
                     store: store
+                )
+            }
+            .fullScreenCover(item: $previewingIgnoredPhoto) { token in
+                IgnoredPhotoPreviewView(
+                    photoID: token.id,
+                    loader: store.engine.imageLoader
                 )
             }
             .alert(L10n.t("AI 批量选片用量预估", "AI Batch Usage Estimate"), isPresented: $store.showAIEstimateConfirm) {
@@ -215,6 +227,11 @@ struct RootView: View {
             }
             .task {
                 await store.preloadPhotoAlbums()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    Task { await store.preloadPhotoAlbums() }
+                }
             }
         }
     }
@@ -263,7 +280,7 @@ struct RootView: View {
                 }
                 Spacer(minLength: 4)
 
-                // Quick Vision Model Switcher Menu (ported from NeatMac v1.5)
+                // Quick Vision Model Switcher Menu (with aligned circle indicators)
                 Menu {
                     if store.aiProfiles.isEmpty {
                         Text(L10n.t("尚未配置识图模型", "No vision models configured"))
@@ -274,12 +291,10 @@ struct RootView: View {
                                 Button {
                                     store.setActiveAIProfile(profile.id, notify: true)
                                 } label: {
-                                    HStack {
-                                        Text("\(profile.name) · \(profile.model)")
-                                        if isActive {
-                                            Image(systemName: "checkmark")
-                                        }
-                                    }
+                                    Label(
+                                        "\(profile.name) · \(profile.model)",
+                                        systemImage: isActive ? "circle.inset.filled" : "circle"
+                                    )
                                 }
                             }
                         }
@@ -300,6 +315,7 @@ struct RootView: View {
                                 .foregroundStyle(appearance.resolvedAccent)
                             Text(store.activeAIProfile?.name ?? L10n.t("配置模型", "Models"))
                                 .font(.caption.weight(.semibold))
+                                .foregroundStyle(.primary)
                                 .lineLimit(1)
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.system(size: 8.5, weight: .semibold))
@@ -311,15 +327,15 @@ struct RootView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(appearance.theme.controlFillColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8)
+                            .strokeBorder(appearance.theme.controlBorderColor, lineWidth: 1)
                     )
                 }
             }
 
-            // Horizontal Scrollable Filter Pickers (Album, Date Range, Similarity, Time Window, Ignored)
+            // Unified High-Contrast Filter Pickers (Album, Date Range, Similarity, Time Window)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     // Album Picker
@@ -327,12 +343,10 @@ struct RootView: View {
                         Button {
                             store.scanOptions.albumIdentifier = nil
                         } label: {
-                            HStack {
-                                Text(L10n.t("全部照片", "All Photos"))
-                                if store.scanOptions.albumIdentifier == nil {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
+                            Label(
+                                L10n.t("全部照片", "All Photos"),
+                                systemImage: store.scanOptions.albumIdentifier == nil ? "circle.inset.filled" : "circle"
+                            )
                         }
                         if !store.availableAlbums.isEmpty {
                             Divider()
@@ -340,12 +354,10 @@ struct RootView: View {
                                 Button {
                                     store.scanOptions.albumIdentifier = album.id
                                 } label: {
-                                    HStack {
-                                        Text("\(album.title) (\(album.assetCount))")
-                                        if store.scanOptions.albumIdentifier == album.id {
-                                            Image(systemName: "checkmark")
-                                        }
-                                    }
+                                    Label(
+                                        "\(album.title) (\(album.assetCount))",
+                                        systemImage: store.scanOptions.albumIdentifier == album.id ? "circle.inset.filled" : "circle"
+                                    )
                                 }
                             }
                         }
@@ -356,9 +368,14 @@ struct RootView: View {
 
                     // Date Range Picker
                     Menu {
-                        Picker(L10n.t("日期范围", "Date Range"), selection: $store.scanOptions.dateRange) {
-                            ForEach(PhotoDateRangeFilter.allCases) { range in
-                                Text(range.title).tag(range)
+                        ForEach(PhotoDateRangeFilter.allCases) { range in
+                            Button {
+                                store.scanOptions.dateRange = range
+                            } label: {
+                                Label(
+                                    range.title,
+                                    systemImage: store.scanOptions.dateRange == range ? "circle.inset.filled" : "circle"
+                                )
                             }
                         }
                     } label: {
@@ -368,9 +385,14 @@ struct RootView: View {
 
                     // Similarity Picker
                     Menu {
-                        Picker(L10n.t("相似度", "Similarity"), selection: $store.scanOptions.similarityPreset) {
-                            ForEach(PhotoSimilarityPreset.allCases) { preset in
-                                Text(preset.rawValue).tag(preset)
+                        ForEach(PhotoSimilarityPreset.allCases) { preset in
+                            Button {
+                                store.scanOptions.similarityPreset = preset
+                            } label: {
+                                Label(
+                                    preset.rawValue,
+                                    systemImage: store.scanOptions.similarityPreset == preset ? "circle.inset.filled" : "circle"
+                                )
                             }
                         }
                     } label: {
@@ -380,38 +402,29 @@ struct RootView: View {
 
                     // Time Window Picker
                     Menu {
-                        Picker(L10n.t("时间窗口", "Time Window"), selection: $store.scanOptions.timeWindow) {
-                            ForEach(PhotoTimeWindowOption.allCases) { window in
-                                Text(window.title).tag(window)
+                        ForEach(PhotoTimeWindowOption.allCases) { window in
+                            Button {
+                                store.scanOptions.timeWindow = window
+                            } label: {
+                                Label(
+                                    window.title,
+                                    systemImage: store.scanOptions.timeWindow == window ? "circle.inset.filled" : "circle"
+                                )
                             }
                         }
                     } label: {
                         filterPill(icon: "clock", text: store.scanOptions.timeWindow.title)
                     }
                     .disabled(store.isScanning)
-
-                    // Ignored List Button
-                    Button {
-                        showIgnoredSheet = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "eye.slash")
-                            Text(store.totalIgnoredCount == 0
-                                 ? L10n.t("已忽略", "Ignored")
-                                 : L10n.t("已忽略 (\(store.totalIgnoredCount))", "Ignored (\(store.totalIgnoredCount))"))
-                        }
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Color.primary.opacity(0.06), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
                 }
             }
 
             // Primary Action Buttons
             HStack(spacing: 10) {
                 Button {
+                    if store.activeTab == .ignored {
+                        store.activeTab = .similar
+                    }
                     Task { await store.scanPhotos() }
                 } label: {
                     Label(
@@ -428,6 +441,7 @@ struct RootView: View {
 
                 if !store.similarGroups.isEmpty {
                     Button {
+                        store.activeTab = .similar
                         store.requestAnalyzeAllGroupsWithAI(forceReanalyze: false)
                     } label: {
                         Label(L10n.t("AI 一键挑最佳", "AI Pick Best"), systemImage: "sparkles")
@@ -446,20 +460,27 @@ struct RootView: View {
     }
 
     private func filterPill(icon: String, text: String) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 4.5) {
             Image(systemName: icon)
+                .foregroundStyle(.secondary)
             Text(text)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
             Image(systemName: "chevron.up.chevron.down")
                 .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(.secondary)
         }
         .font(.caption.weight(.medium))
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(Color.primary.opacity(0.06), in: Capsule())
+        .background(appearance.theme.controlFillColor, in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(appearance.theme.controlBorderColor, lineWidth: 1)
+        )
     }
 
-    // MARK: - 4-Category Tab Strip
+    // MARK: - 5-Category Tab Strip (Similar / Screenshots / Blurry / Videos / Ignored)
 
     private var categoryTabStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -498,8 +519,8 @@ struct RootView: View {
                                     .shadow(color: appearance.resolvedAccent.opacity(0.32), radius: 6, y: 2)
                             } else {
                                 Capsule()
-                                    .fill(appearance.theme.cardFillColor)
-                                    .overlay(Capsule().strokeBorder(appearance.theme.cardBorderColor, lineWidth: 1))
+                                    .fill(appearance.theme.controlFillColor)
+                                    .overlay(Capsule().strokeBorder(appearance.theme.controlBorderColor, lineWidth: 1))
                             }
                         }
                     }
@@ -510,7 +531,181 @@ struct RootView: View {
         }
     }
 
-    // MARK: - Liquid Glass Adaptive Floating HUD Toast
+    // MARK: - 5th Subpage: Ignored Photos & Groups with Aspect-Fit Thumbnails
+
+    private var ignoredSubpageSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if store.ignoredGroups.isEmpty && store.ignoredItems.isEmpty {
+                noItemsFoundCard(
+                    icon: "eye.slash",
+                    title: L10n.t("暂无已忽略记录", "No Ignored Items"),
+                    subtitle: L10n.t(
+                        "点击「不再提示」或在相似组中删除部分并保留多张照片后，记录会以缩略图方式展示在这里，随时可一键恢复扫描。",
+                        "Groups or photos you mark as Ignored appear here with thumbnails and can be restored anytime."
+                    )
+                )
+            } else {
+                HStack {
+                    Text(L10n.t("已忽略（\(store.totalIgnoredCount) 项）", "Ignored (\(store.totalIgnoredCount))"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L10n.t("全部恢复", "Restore All"), role: .destructive) {
+                        withAnimation(.snappy) {
+                            store.clearAllIgnored()
+                        }
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+
+                if !store.ignoredGroups.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L10n.t("已忽略照片组（\(store.ignoredGroups.count)）", "Ignored Groups (\(store.ignoredGroups.count))"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+
+                        ForEach(store.ignoredGroups) { record in
+                            let isExpanded = expandedIgnoredGroupIDs.contains(record.id)
+                            let visiblePhotoIDs = isExpanded ? record.photoIDs : Array(record.photoIDs.prefix(6))
+                            let hiddenCount = max(0, record.photoIDs.count - visiblePhotoIDs.count)
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(alignment: .center, spacing: 8) {
+                                    Image(systemName: "checkmark.shield.fill")
+                                        .foregroundStyle(CleanerTheme.brandEmerald)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(record.displayTitle)
+                                            .font(.subheadline.weight(.semibold))
+                                            .lineLimit(1)
+                                        Text(L10n.t(
+                                            "\(record.photoIDs.count) 张照片 · \(record.createdAt.formatted(date: .abbreviated, time: .shortened))",
+                                            "\(record.photoIDs.count) photos · \(record.createdAt.formatted(date: .abbreviated, time: .shortened))"
+                                        ))
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button(L10n.t("恢复", "Restore")) {
+                                        withAnimation(.snappy) {
+                                            store.restoreIgnoredGroup(id: record.id)
+                                        }
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(appearance.theme.controlFillColor, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(appearance.theme.controlBorderColor, lineWidth: 1))
+                                    .buttonStyle(.plain)
+                                }
+
+                                // 96x96 aspect-fit thumbnail strip with +N expand & tap-to-preview
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(visiblePhotoIDs, id: \.self) { photoID in
+                                            Button {
+                                                previewingIgnoredPhoto = IgnoredPreviewToken(id: photoID)
+                                            } label: {
+                                                AsyncPhotoIDThumbnail(
+                                                    photoID: photoID,
+                                                    maxDimension: 220,
+                                                    loader: store.engine.imageLoader
+                                                )
+                                                .frame(width: 96, height: 96)
+                                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .strokeBorder(appearance.theme.cardBorderColor, lineWidth: 1)
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+
+                                        if hiddenCount > 0 {
+                                            Button {
+                                                withAnimation(.snappy) {
+                                                    _ = expandedIgnoredGroupIDs.insert(record.id)
+                                                }
+                                            } label: {
+                                                VStack(spacing: 4) {
+                                                    Text("+\(hiddenCount)")
+                                                        .font(.headline.weight(.bold).monospacedDigit())
+                                                    Text(L10n.t("展开全部", "Show All"))
+                                                        .font(.caption2)
+                                                }
+                                                .foregroundStyle(appearance.resolvedAccent)
+                                                .frame(width: 78, height: 96)
+                                                .background(appearance.resolvedAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .strokeBorder(appearance.resolvedAccent.opacity(0.30), lineWidth: 1)
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(12)
+                            .cleanerCard(cornerRadius: 16)
+                        }
+                    }
+                }
+
+                if !store.ignoredItems.isEmpty {
+                    let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L10n.t("已忽略单项媒体（\(store.ignoredItems.count)）", "Ignored Single Items (\(store.ignoredItems.count))"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(store.ignoredItems) { record in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Button {
+                                        previewingIgnoredPhoto = IgnoredPreviewToken(id: record.id)
+                                    } label: {
+                                        AsyncPhotoIDThumbnail(
+                                            photoID: record.id,
+                                            maxDimension: 320,
+                                            loader: store.engine.imageLoader
+                                        )
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 132)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Text(record.displayName)
+                                        .font(.caption.weight(.medium))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+
+                                    HStack {
+                                        Text(record.createdAt.formatted(date: .abbreviated, time: .omitted))
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Button(L10n.t("恢复", "Restore")) {
+                                            withAnimation(.snappy) {
+                                                store.restoreIgnoredItem(id: record.id)
+                                            }
+                                        }
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(appearance.resolvedAccent)
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(9)
+                                .cleanerCard(cornerRadius: 14)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Customizable Floating HUD Toast (4 Styles, Clean Auto-Dismiss without Countdown Digits)
 
     private func floatingToast(
         message: String,
@@ -545,30 +740,17 @@ struct RootView: View {
                 .font(.caption.weight(.semibold))
             }
 
-            Rectangle()
-                .fill(Color.primary.opacity(0.14))
-                .frame(width: 1, height: 14)
-
-            Text("\(toastRemainingSeconds)s")
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
-
             ToastCloseButton(action: onDismiss)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .liquidGlassToast(tint: tint, isCapsule: isSingleLine)
-        .task(id: "\(isError)-\(message)") {
-            toastRemainingSeconds = 5
-            for remaining in stride(from: 4, through: 0, by: -1) {
-                try? await Task.sleep(for: .seconds(1))
-                if Task.isCancelled { return }
-                if remaining == 0 {
-                    withAnimation(.snappy) {
-                        onDismiss()
-                    }
-                } else {
-                    toastRemainingSeconds = remaining
+        .task(id: "\(isError)-\(message)-\(appearance.toastDuration)") {
+            let duration = max(1.5, appearance.toastDuration)
+            try? await Task.sleep(for: .seconds(duration))
+            if !Task.isCancelled {
+                withAnimation(.snappy) {
+                    onDismiss()
                 }
             }
         }
@@ -782,7 +964,7 @@ struct RootView: View {
     }
 }
 
-// MARK: - Similar Group Row Card
+// MARK: - Similar Group Row Card (Aspect-Fit Thumbnail)
 
 private struct GroupListRowCard: View {
     let group: SimilarPhotoGroup
@@ -801,7 +983,7 @@ private struct GroupListRowCard: View {
         HStack(spacing: 12) {
             if let first = group.photos.first {
                 AsyncPhotoThumbnail(photo: first, maxDimension: 180, loader: loader)
-                    .frame(width: 64, height: 64)
+                    .frame(width: 68, height: 68)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
@@ -850,7 +1032,7 @@ private struct GroupListRowCard: View {
     }
 }
 
-// MARK: - Single Media Item Card (Screenshots / Blurry / Large Videos)
+// MARK: - Single Media Item Card (Screenshots / Blurry / Large Videos — Aspect-Fit)
 
 private struct SingleMediaItemCard: View {
     let item: PhotoItem
@@ -865,7 +1047,7 @@ private struct SingleMediaItemCard: View {
         VStack(alignment: .leading, spacing: 8) {
             AsyncPhotoThumbnail(photo: item, maxDimension: 420, loader: loader)
                 .frame(maxWidth: .infinity)
-                .frame(height: 155)
+                .frame(height: 164)
                 .opacity(isSelected ? 0.62 : 1.0)
                 .overlay(alignment: .topTrailing) {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
@@ -877,7 +1059,7 @@ private struct SingleMediaItemCard: View {
                 .overlay(alignment: .bottomLeading) {
                     HStack(spacing: 4) {
                         if let dur = item.durationText {
-                            Label(dur, systemImage: "video.fill")
+                            Label(dur, systemImage: "play.fill")
                                 .font(.caption2.weight(.bold).monospacedDigit())
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
@@ -902,8 +1084,8 @@ private struct SingleMediaItemCard: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     Button(action: onInspect) {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.caption2.weight(.semibold))
+                        Image(systemName: item.isVideo ? "play.circle.fill" : "arrow.up.left.and.arrow.down.right")
+                            .font(.caption.weight(.semibold))
                             .padding(6)
                             .background(.ultraThinMaterial, in: Circle())
                     }
@@ -958,105 +1140,5 @@ private struct SingleMediaItemCard: View {
             isHighlighted: isSelected,
             highlightColor: CleanerTheme.brandCoral
         )
-    }
-}
-
-// MARK: - Ignored Photos & Groups Management Sheet
-
-private struct IgnoredPhotosSheet: View {
-    @Bindable var store: PhotoCleanerStore
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if store.ignoredGroups.isEmpty && store.ignoredItems.isEmpty {
-                    ContentUnavailableView(
-                        L10n.t("暂无已忽略记录", "No Ignored Items"),
-                        systemImage: "eye.slash",
-                        description: Text(L10n.t(
-                            "点击「不再提示」或在相似组中删除部分并保留多张照片后，记录会显示在这里。",
-                            "Groups or single photos you mark as Ignored will appear here."
-                        ))
-                    )
-                } else {
-                    List {
-                        if !store.ignoredGroups.isEmpty {
-                            Section(L10n.t("已忽略照片组（\(store.ignoredGroups.count)）", "Ignored Groups (\(store.ignoredGroups.count))")) {
-                                ForEach(store.ignoredGroups) { record in
-                                    HStack(spacing: 12) {
-                                        Image(systemName: "checkmark.shield.fill")
-                                            .foregroundStyle(CleanerTheme.brandEmerald)
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(record.displayTitle)
-                                                .font(.subheadline.weight(.medium))
-                                            Text(L10n.t(
-                                                "包含 \(record.photoIDs.count) 张照片 · 添加于 \(record.createdAt.formatted(date: .abbreviated, time: .shortened))",
-                                                "\(record.photoIDs.count) photos · Added \(record.createdAt.formatted(date: .abbreviated, time: .shortened))"
-                                            ))
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Button(L10n.t("恢复", "Restore")) {
-                                            withAnimation(.snappy) {
-                                                store.restoreIgnoredGroup(id: record.id)
-                                            }
-                                        }
-                                        .font(.caption.weight(.semibold))
-                                        .buttonStyle(.bordered)
-                                    }
-                                    .padding(.vertical, 2)
-                                }
-                            }
-                        }
-
-                        if !store.ignoredItems.isEmpty {
-                            Section(L10n.t("已忽略单项媒体（\(store.ignoredItems.count)）", "Ignored Single Items (\(store.ignoredItems.count))")) {
-                                ForEach(store.ignoredItems) { record in
-                                    HStack(spacing: 12) {
-                                        Image(systemName: "photo.badge.checkmark.fill")
-                                            .foregroundStyle(CleanerTheme.brandBlue)
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(record.displayName)
-                                                .font(.subheadline.weight(.medium))
-                                                .lineLimit(1)
-                                            Text(record.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                                .font(.caption2)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Button(L10n.t("恢复", "Restore")) {
-                                            withAnimation(.snappy) {
-                                                store.restoreIgnoredItem(id: record.id)
-                                            }
-                                        }
-                                        .font(.caption.weight(.semibold))
-                                        .buttonStyle(.bordered)
-                                    }
-                                    .padding(.vertical, 2)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle(L10n.t("已忽略 (\(store.totalIgnoredCount))", "Ignored (\(store.totalIgnoredCount))"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if store.totalIgnoredCount > 0 {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(L10n.t("全部恢复", "Restore All"), role: .destructive) {
-                            withAnimation(.snappy) {
-                                store.clearAllIgnored()
-                            }
-                        }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(L10n.t("完成", "Done")) { dismiss() }
-                }
-            }
-        }
     }
 }

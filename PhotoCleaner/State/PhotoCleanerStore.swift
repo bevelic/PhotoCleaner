@@ -32,6 +32,8 @@ public final class PhotoCleanerStore {
     public var theme: AppThemePreset = .midnightDark
     public var accentChoice: AppAccentChoice = .dynamic
     public var enableLiquidGlass: Bool = true
+    public var toastStylePreset: ToastStylePreset = .liquidGlass
+    public var toastDurationSeconds: Double = 3.0
     public var appLanguage: AppLanguage = L10n.currentLanguage
     public var languageRefreshID: Int = 0
 
@@ -39,7 +41,9 @@ public final class PhotoCleanerStore {
         CleanerAppearance(
             theme: theme,
             accentChoice: accentChoice,
-            enableLiquidGlass: enableLiquidGlass
+            enableLiquidGlass: enableLiquidGlass,
+            toastStyle: toastStylePreset,
+            toastDuration: toastDurationSeconds
         )
     }
 
@@ -91,6 +95,8 @@ public final class PhotoCleanerStore {
     private static let themeDefaultsKey = "PhotoCleaner.appThemePreset"
     private static let accentDefaultsKey = "PhotoCleaner.appAccentChoice"
     private static let liquidGlassDefaultsKey = "PhotoCleaner.enableLiquidGlass"
+    private static let toastStyleDefaultsKey = "PhotoCleaner.toastStylePreset"
+    private static let toastDurationDefaultsKey = "PhotoCleaner.toastDurationSeconds"
 
     public init(
         engine: PhotoCleanerEngine = PhotoCleanerEngine(),
@@ -120,6 +126,12 @@ public final class PhotoCleanerStore {
         if UserDefaults.standard.object(forKey: Self.liquidGlassDefaultsKey) != nil {
             self.enableLiquidGlass = UserDefaults.standard.bool(forKey: Self.liquidGlassDefaultsKey)
         }
+        if let rawToastStyle = UserDefaults.standard.string(forKey: Self.toastStyleDefaultsKey),
+           let parsedToastStyle = ToastStylePreset(rawValue: rawToastStyle) {
+            self.toastStylePreset = parsedToastStyle
+        }
+        let savedDuration = UserDefaults.standard.double(forKey: Self.toastDurationDefaultsKey)
+        self.toastDurationSeconds = savedDuration >= 1.5 ? savedDuration : 3.0
 
         if UserDefaults.standard.object(forKey: Self.resolutionDefaultsKey) != nil {
             let savedDim = UserDefaults.standard.integer(forKey: Self.resolutionDefaultsKey)
@@ -144,6 +156,16 @@ public final class PhotoCleanerStore {
     public func setEnableLiquidGlass(_ enabled: Bool) {
         enableLiquidGlass = enabled
         UserDefaults.standard.set(enabled, forKey: Self.liquidGlassDefaultsKey)
+    }
+
+    public func setToastStylePreset(_ style: ToastStylePreset) {
+        toastStylePreset = style
+        UserDefaults.standard.set(style.rawValue, forKey: Self.toastStyleDefaultsKey)
+    }
+
+    public func setToastDurationSeconds(_ seconds: Double) {
+        toastDurationSeconds = max(1.5, seconds)
+        UserDefaults.standard.set(toastDurationSeconds, forKey: Self.toastDurationDefaultsKey)
     }
 
     public func setAppLanguage(_ language: AppLanguage) {
@@ -196,6 +218,8 @@ public final class PhotoCleanerStore {
             return blurryPhotos.reduce(0) { $0 + $1.fileSize }
         case .largeVideos:
             return largeVideos.reduce(0) { $0 + $1.fileSize }
+        case .ignored:
+            return 0
         }
     }
 
@@ -205,6 +229,7 @@ public final class PhotoCleanerStore {
         case .screenshots: return screenshots.count
         case .blurry: return blurryPhotos.count
         case .largeVideos: return largeVideos.count
+        case .ignored: return totalIgnoredCount
         }
     }
 

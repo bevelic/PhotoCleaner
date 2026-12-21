@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -95,7 +96,39 @@ public final class PhotoImageLoader: @unchecked Sendable {
         maxPixelDimension: Int,
         allowNetwork: Bool = true
     ) async -> UIImage? {
-        let fetch = PHAsset.fetchAssets(withLocalIdentifiers: [item.localIdentifier], options: nil)
+        await loadUIImage(
+            localIdentifier: item.localIdentifier,
+            maxPixelDimension: maxPixelDimension,
+            allowNetwork: allowNetwork
+        )
+    }
+
+    /// Loads a `UIImage` from an opaque photo ID (e.g. `"ph://<localIdentifier>"`), useful for the Ignored subpage.
+    public func loadUIImage(
+        forPhotoID photoID: String,
+        maxPixelDimension: Int,
+        allowNetwork: Bool = true
+    ) async -> UIImage? {
+        let localID: String
+        if photoID.hasPrefix("ph://") {
+            localID = String(photoID.dropFirst("ph://".count))
+        } else {
+            localID = photoID
+        }
+        guard !localID.isEmpty else { return nil }
+        return await loadUIImage(
+            localIdentifier: localID,
+            maxPixelDimension: maxPixelDimension,
+            allowNetwork: allowNetwork
+        )
+    }
+
+    private func loadUIImage(
+        localIdentifier: String,
+        maxPixelDimension: Int,
+        allowNetwork: Bool
+    ) async -> UIImage? {
+        let fetch = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
         guard let asset = fetch.firstObject else { return nil }
 
         let options = PHImageRequestOptions()
@@ -108,23 +141,58 @@ public final class PhotoImageLoader: @unchecked Sendable {
             ? PHImageManagerMaximumSize
             : CGSize(width: maxPixelDimension, height: maxPixelDimension)
 
-        return await withCheckedContinuation { continuation in
-            let guardBox = ContinuationResumeGuard()
-            PHImageManager.default().requestImage(
-                for: asset,
-                targetSize: targetSize,
-                contentMode: .aspectFit,
-                options: options
-            ) { image, info in
-                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                let isCancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
-                let hasError = info?[PHImageErrorKey] != nil
+        let requestIDBox = PhotoKitRequestIDBox()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let guardBox = ContinuationResumeGuard()
+                let reqID = PHImageManager.default().requestImage(
+                    for: asset,
+                    targetSize: targetSize,
+                    contentMode: .aspectFit,
+                    options: options
+                ) { image, info in
+                    let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+                    let isCancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+                    let hasError = info?[PHImageErrorKey] != nil
 
-                if isDegraded && !isCancelled && !hasError {
-                    return
+                    if isDegraded && !isCancelled && !hasError {
+                        return
+                    }
+                    guard guardBox.tryClaim() else { return }
+                    continuation.resume(returning: image)
                 }
-                guard guardBox.tryClaim() else { return }
-                continuation.resume(returning: image)
+                requestIDBox.set(reqID)
+            }
+        } onCancel: {
+            if let reqID = requestIDBox.get() {
+                PHImageManager.default().cancelImageRequest(reqID)
+            }
+        }
+    }
+
+    /// Loads an `AVPlayerItem` for Apple Photos Library videos (supporting iCloud streaming).
+    public func loadAVPlayerItem(for item: PhotoItem) async -> AVPlayerItem? {
+        let fetch = PHAsset.fetchAssets(withLocalIdentifiers: [item.localIdentifier], options: nil)
+        guard let asset = fetch.firstObject else { return nil }
+
+        let options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .automatic
+
+        let requestIDBox = PhotoKitRequestIDBox()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<AVPlayerItem?, Never>) in
+                let resumeGuard = ContinuationResumeGuard()
+                let reqID = PHImageManager.default().requestPlayerItem(forVideo: asset, options: options) { playerItem, _ in
+                    if resumeGuard.tryClaim() {
+                        continuation.resume(returning: playerItem)
+                    }
+                }
+                requestIDBox.set(reqID)
+            }
+        } onCancel: {
+            if let reqID = requestIDBox.get() {
+                PHImageManager.default().cancelImageRequest(reqID)
             }
         }
     }
@@ -333,5 +401,22 @@ private final class LockedImageBox: @unchecked Sendable {
             _image = newValue
             lock.unlock()
         }
+    }
+}
+
+private final class PhotoKitRequestIDBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var requestID: PHImageRequestID?
+
+    func set(_ id: PHImageRequestID) {
+        lock.lock()
+        requestID = id
+        lock.unlock()
+    }
+
+    func get() -> PHImageRequestID? {
+        lock.lock()
+        defer { lock.unlock() }
+        return requestID
     }
 }

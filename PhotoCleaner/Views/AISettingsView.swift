@@ -3,6 +3,7 @@ import SwiftUI
 struct AISettingsView: View {
     @Bindable var store: PhotoCleanerStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.cleanerAppearance) private var appearance
 
     @State private var selectedProfileID: UUID?
     @State private var loadedDraftProfileID: UUID?
@@ -28,7 +29,6 @@ struct AISettingsView: View {
     @State private var testSucceeded = false
     @State private var feedbackBannerMessage: String?
     @State private var feedbackBannerIsSuccess = true
-    @State private var feedbackRemainingSeconds = 5
 
     private var detectedProvider: VisionProviderPreset {
         VisionProviderPreset.detect(baseURL: draftBaseURL, apiProtocol: draftProtocol)
@@ -285,12 +285,6 @@ struct AISettingsView: View {
                             .font(.caption.weight(.medium))
                             .lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
-                        Rectangle()
-                            .fill(Color.primary.opacity(0.14))
-                            .frame(width: 1, height: 14)
-                        Text("\(feedbackRemainingSeconds)s")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
                         ToastCloseButton {
                             withAnimation(.snappy) {
                                 feedbackBannerMessage = nil
@@ -303,17 +297,11 @@ struct AISettingsView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .transition(.move(edge: .top).combined(with: .opacity))
-                    .task(id: "\(feedbackBannerIsSuccess)-\(banner)") {
-                        feedbackRemainingSeconds = 5
-                        for remaining in stride(from: 4, through: 0, by: -1) {
-                            try? await Task.sleep(for: .seconds(1))
-                            if Task.isCancelled { return }
-                            if remaining == 0 {
-                                withAnimation(.snappy) {
-                                    feedbackBannerMessage = nil
-                                }
-                            } else {
-                                feedbackRemainingSeconds = remaining
+                    .task(id: "\(feedbackBannerIsSuccess)-\(banner)-\(appearance.toastDuration)") {
+                        try? await Task.sleep(for: .seconds(max(1.5, appearance.toastDuration)))
+                        if !Task.isCancelled {
+                            withAnimation(.snappy) {
+                                feedbackBannerMessage = nil
                             }
                         }
                     }

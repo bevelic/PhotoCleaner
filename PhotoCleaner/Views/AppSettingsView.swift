@@ -24,6 +24,9 @@ struct AppSettingsView: View {
     }
 
     @State private var selectedTab: SettingsTab = .appearance
+    @State private var previewToastMessage: String?
+    @State private var previewToastToken: Int = 0
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -71,6 +74,48 @@ struct AppSettingsView: View {
             .onAppear {
                 store.refreshAuthStatus()
             }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    store.refreshAuthStatus()
+                }
+            }
+            .overlay(alignment: .top) {
+                if let msg = previewToastMessage {
+                    HStack(spacing: 9) {
+                        ZStack {
+                            Circle()
+                                .fill(CleanerTheme.brandCyan.opacity(0.20))
+                                .frame(width: 24, height: 24)
+                            Image(systemName: "bell.badge.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(CleanerTheme.brandCyan)
+                        }
+                        Text(msg)
+                            .font(.caption.weight(.medium))
+                            .lineLimit(2)
+                        ToastCloseButton {
+                            withAnimation(.snappy) {
+                                previewToastMessage = nil
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .liquidGlassToast(tint: CleanerTheme.brandCyan, isCapsule: true)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.94)))
+                    .task(id: "\(previewToastToken)-\(appearance.toastDuration)") {
+                        try? await Task.sleep(for: .seconds(max(1.5, appearance.toastDuration)))
+                        if !Task.isCancelled {
+                            withAnimation(.snappy) {
+                                previewToastMessage = nil
+                            }
+                        }
+                    }
+                }
+            }
+            .animation(.snappy, value: previewToastMessage)
         }
     }
 
@@ -196,6 +241,94 @@ struct AppSettingsView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
+                }
+            }
+            .padding(14)
+            .cleanerCard(cornerRadius: 18)
+
+            // Customizable Notification Style & Duration (ported from NeatMac v1.5.1 + v1.5.2)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(L10n.t("通知气泡样式与时长", "Notification Style & Duration"))
+                        .font(.headline)
+                    Spacer()
+                    Button {
+                        previewToastToken += 1
+                        withAnimation(.snappy) {
+                            previewToastMessage = L10n.t(
+                                "通知预览 · \(store.toastStylePreset.title)（\(Int(store.toastDurationSeconds)) 秒）",
+                                "Preview · \(store.toastStylePreset.title) (\(Int(store.toastDurationSeconds))s)"
+                            )
+                        }
+                    } label: {
+                        Label(L10n.t("预览通知", "Preview"), systemImage: "bell.badge")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(appearance.theme.controlFillColor, in: Capsule())
+                            .overlay(Capsule().strokeBorder(appearance.theme.controlBorderColor, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(ToastStylePreset.allCases) { style in
+                        let isSelected = store.toastStylePreset == style
+                        Button {
+                            withAnimation(.snappy) {
+                                store.setToastStylePreset(style)
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(style.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    if isSelected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(appearance.resolvedAccent)
+                                    }
+                                }
+                                Text(style.subtitle)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(isSelected ? appearance.resolvedAccent.opacity(0.14) : appearance.theme.controlFillColor)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(isSelected ? appearance.resolvedAccent : appearance.theme.controlBorderColor, lineWidth: isSelected ? 1.5 : 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.t("自动消失停留时长", "Auto-Dismiss Duration"))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Picker(
+                        "",
+                        selection: Binding(
+                            get: { store.toastDurationSeconds },
+                            set: { store.setToastDurationSeconds($0) }
+                        )
+                    ) {
+                        Text(L10n.t("2 秒", "2s")).tag(2.0)
+                        Text(L10n.t("3 秒", "3s")).tag(3.0)
+                        Text(L10n.t("5 秒", "5s")).tag(5.0)
+                        Text(L10n.t("8 秒", "8s")).tag(8.0)
+                    }
+                    .pickerStyle(.segmented)
                 }
             }
             .padding(14)
