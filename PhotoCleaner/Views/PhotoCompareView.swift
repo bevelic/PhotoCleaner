@@ -172,106 +172,20 @@ struct PhotoCompareView: View {
             let isMarked = store.selectedForDeletion.contains(photo.id)
             let isAIBest = group.aiResult?.bestPhotoID == photo.id
             let eval = group.aiResult?.evaluations[photo.id]
+            let borderColor: Color = isMarked
+                ? CleanerTheme.brandCoral.opacity(0.75)
+                : (isAIBest ? CleanerTheme.brandEmerald.opacity(0.75) : Color.white.opacity(0.14))
 
             VStack(spacing: 0) {
-                // Cell Header: Photo Switcher + Per-Photo Zoom Controls
-                HStack(spacing: 5) {
-                    Menu {
-                        ForEach(Array(group.photos.enumerated()), id: \.offset) { idx, candidate in
-                            let bestTag = group.recommendedBestID == candidate.id ? " ★" : ""
-                            Button {
-                                slotIndices[slot] = idx
-                                resetSlotTransform(slot)
-                            } label: {
-                                Label(
-                                    "#\(idx + 1) \(candidate.filename)\(bestTag)",
-                                    systemImage: idx == photoIdx ? "circle.inset.filled" : "circle"
-                                )
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text("#\(photoIdx + 1)")
-                                .font(.caption2.weight(.bold).monospacedDigit())
-                            if isAIBest {
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(CleanerTheme.brandEmerald)
-                            }
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 8, weight: .semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 4)
-                        .background(Color.white.opacity(0.15), in: Capsule())
-                    }
+                compareCellHeader(
+                    slot: slot,
+                    photoIdx: photoIdx,
+                    isAIBest: isAIBest,
+                    eval: eval,
+                    localZoom: localZoom,
+                    effectiveZoom: effectiveZoom
+                )
 
-                    if let score = eval?.score {
-                        Text("\(Int(score.rounded()))分")
-                            .font(.system(size: 10, weight: .bold).monospacedDigit())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5.5)
-                            .padding(.vertical, 2.5)
-                            .background(score >= 80 ? CleanerTheme.brandEmerald : CleanerTheme.brandAmber, in: Capsule())
-                    }
-
-                    Spacer(minLength: 2)
-
-                    // Independent per-cell zoom controls (- / scale / +)
-                    HStack(spacing: 2) {
-                        Button {
-                            withAnimation(.snappy) {
-                                let next = max(1.0, localZoom - 0.5)
-                                individualZooms[slot] = next
-                                individualBaseZooms[slot] = next
-                                if next <= 1.01 && globalZoomScale <= 1.01 {
-                                    individualPans[slot] = .zero
-                                    individualBasePans[slot] = .zero
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "minus")
-                                .font(.system(size: 9, weight: .bold))
-                                .frame(width: 20, height: 20)
-                                .foregroundStyle(.white.opacity(localZoom <= 1.01 ? 0.35 : 0.9))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(localZoom <= 1.01)
-
-                        Text(String(format: "%.1f×", effectiveZoom))
-                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(localZoom > 1.01 ? appearance.resolvedAccent : .white.opacity(0.8))
-                            .frame(minWidth: 28)
-                            .onTapGesture {
-                                resetSlotTransform(slot)
-                            }
-
-                        Button {
-                            withAnimation(.snappy) {
-                                let next = min(5.0, localZoom + 0.5)
-                                individualZooms[slot] = next
-                                individualBaseZooms[slot] = next
-                            }
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 9, weight: .bold))
-                                .frame(width: 20, height: 20)
-                                .foregroundStyle(.white.opacity(localZoom >= 5.0 ? 0.35 : 0.9))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(localZoom >= 5.0)
-                    }
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
-                    .background(Color.white.opacity(0.12), in: Capsule())
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.08))
-                .zIndex(10)
-
-                // Independent + Synced Image Viewport (strictly clipped)
                 CompareCellViewport(
                     photo: photo,
                     loader: store.engine.imageLoader,
@@ -297,68 +211,173 @@ struct PhotoCompareView: View {
                 .clipped()
                 .contentShape(Rectangle())
 
-                // Cell Action Footer
-                HStack(spacing: 6) {
-                    Button {
-                        withAnimation(.snappy) {
-                            store.toggleDeletion(for: photo.id)
-                        }
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: isMarked ? "trash.fill" : "checkmark.circle.fill")
-                                .font(.system(size: 10))
-                            Text(isMarked ? L10n.t("待清理", "Delete") : L10n.t("保留", "Keep"))
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(
-                            (isMarked ? CleanerTheme.brandCoral : CleanerTheme.brandEmerald).opacity(0.9),
-                            in: Capsule()
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer(minLength: 2)
-
-                    if !isMultiGrid {
-                        Text(ByteFormat.string(from: photo.fileSize))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.65))
-                    }
-
-                    Button {
-                        withAnimation(.snappy) {
-                            store.keepOnlyPhoto(photo.id, in: group)
-                        }
-                    } label: {
-                        Text(L10n.t("仅留此张", "Keep Only"))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(appearance.heroGradient, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.08))
-                .zIndex(10)
+                compareCellFooter(photo: photo, isMarked: isMarked)
             }
             .background(Color(white: 0.08))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        isMarked
-                            ? CleanerTheme.brandCoral.opacity(0.75)
-                            : (isAIBest ? CleanerTheme.brandEmerald.opacity(0.75) : Color.white.opacity(0.14)),
-                        lineWidth: 1.5
-                    )
+                    .strokeBorder(borderColor, lineWidth: 1.5)
             )
         }
+    }
+
+    private func compareCellHeader(
+        slot: Int,
+        photoIdx: Int,
+        isAIBest: Bool,
+        eval: PhotoEvaluationItem?,
+        localZoom: CGFloat,
+        effectiveZoom: CGFloat
+    ) -> some View {
+        HStack(spacing: 5) {
+            Menu {
+                ForEach(Array(group.photos.enumerated()), id: \.offset) { idx, candidate in
+                    let bestTag = group.recommendedBestID == candidate.id ? " ★" : ""
+                    Button {
+                        slotIndices[slot] = idx
+                        resetSlotTransform(slot)
+                    } label: {
+                        Label(
+                            "#\(idx + 1) \(candidate.filename)\(bestTag)",
+                            systemImage: idx == photoIdx ? "circle.inset.filled" : "circle"
+                        )
+                    }
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Text("#\(photoIdx + 1)")
+                        .font(.caption2.weight(.bold).monospacedDigit())
+                    if isAIBest {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 9))
+                            .foregroundStyle(CleanerTheme.brandEmerald)
+                    }
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(Color.white.opacity(0.15), in: Capsule())
+            }
+
+            if let score = eval?.score {
+                let scoreBg = score >= 80 ? CleanerTheme.brandEmerald : CleanerTheme.brandAmber
+                Text("\(Int(score.rounded()))分")
+                    .font(.system(size: 10, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 5.5)
+                    .padding(.vertical, 2.5)
+                    .background(scoreBg, in: Capsule())
+            }
+
+            Spacer(minLength: 2)
+
+            compareCellZoomControls(slot: slot, localZoom: localZoom, effectiveZoom: effectiveZoom)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Color.white.opacity(0.08))
+        .zIndex(10)
+    }
+
+    private func compareCellZoomControls(slot: Int, localZoom: CGFloat, effectiveZoom: CGFloat) -> some View {
+        HStack(spacing: 2) {
+            Button {
+                withAnimation(.snappy) {
+                    let next = max(1.0, localZoom - 0.5)
+                    individualZooms[slot] = next
+                    individualBaseZooms[slot] = next
+                    if next <= 1.01 && globalZoomScale <= 1.01 {
+                        individualPans[slot] = .zero
+                        individualBasePans[slot] = .zero
+                    }
+                }
+            } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: 9, weight: .bold))
+                    .frame(width: 20, height: 20)
+                    .foregroundStyle(.white.opacity(localZoom <= 1.01 ? 0.35 : 0.9))
+            }
+            .buttonStyle(.plain)
+            .disabled(localZoom <= 1.01)
+
+            Text(String(format: "%.1f×", effectiveZoom))
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .foregroundStyle(localZoom > 1.01 ? appearance.resolvedAccent : .white.opacity(0.8))
+                .frame(minWidth: 28)
+                .onTapGesture {
+                    resetSlotTransform(slot)
+                }
+
+            Button {
+                withAnimation(.snappy) {
+                    let next = min(5.0, localZoom + 0.5)
+                    individualZooms[slot] = next
+                    individualBaseZooms[slot] = next
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 9, weight: .bold))
+                    .frame(width: 20, height: 20)
+                    .foregroundStyle(.white.opacity(localZoom >= 5.0 ? 0.35 : 0.9))
+            }
+            .buttonStyle(.plain)
+            .disabled(localZoom >= 5.0)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background(Color.white.opacity(0.12), in: Capsule())
+    }
+
+    private func compareCellFooter(photo: PhotoItem, isMarked: Bool) -> some View {
+        let toggleBg = (isMarked ? CleanerTheme.brandCoral : CleanerTheme.brandEmerald).opacity(0.9)
+        return HStack(spacing: 6) {
+            Button {
+                withAnimation(.snappy) {
+                    store.toggleDeletion(for: photo.id)
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: isMarked ? "trash.fill" : "checkmark.circle.fill")
+                        .font(.system(size: 10))
+                    Text(isMarked ? L10n.t("待清理", "Delete") : L10n.t("保留", "Keep"))
+                        .font(.caption2.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(toggleBg, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 2)
+
+            if !isMultiGrid {
+                Text(ByteFormat.string(from: photo.fileSize))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.65))
+            }
+
+            Button {
+                withAnimation(.snappy) {
+                    store.keepOnlyPhoto(photo.id, in: group)
+                }
+            } label: {
+                Text(L10n.t("仅留此张", "Keep Only"))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(appearance.heroGradient, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Color.white.opacity(0.08))
+        .zIndex(10)
     }
 
     // MARK: - Bottom Global Synced Zoom Slider
