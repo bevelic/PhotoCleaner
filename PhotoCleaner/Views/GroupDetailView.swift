@@ -4,6 +4,7 @@ struct GroupDetailView: View {
     @Bindable var store: PhotoCleanerStore
     let groupID: String
 
+    @Environment(\.dismiss) private var dismiss
     @State private var inspectingPhoto: PhotoItem?
 
     private var group: SimilarPhotoGroup? {
@@ -96,6 +97,37 @@ struct GroupDetailView: View {
                 Text(group.captureDate.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 8) {
+                if let recID = group.recommendedBestID {
+                    Button {
+                        withAnimation(.snappy) {
+                            store.keepOnlyPhoto(recID, in: group)
+                        }
+                    } label: {
+                        Label("仅留最佳", systemImage: "checkmark.circle")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    withAnimation(.snappy) {
+                        store.ignoreGroupPermanently(group)
+                    }
+                    dismiss()
+                } label: {
+                    Label("不再提示", systemImage: "checkmark.shield")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
 
             if let ai = group.aiResult {

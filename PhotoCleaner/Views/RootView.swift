@@ -3,6 +3,8 @@ import SwiftUI
 struct RootView: View {
     @Bindable var store: PhotoCleanerStore
     @State private var filterUnanalyzedOnly = false
+    @State private var showIgnoredSheet = false
+    @State private var toastRemainingSeconds = 5
 
     private var displayedGroups: [SimilarPhotoGroup] {
         if filterUnanalyzedOnly {
@@ -17,14 +19,6 @@ struct RootView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         heroCard
-
-                        if let err = store.errorMessage {
-                            errorBanner(err)
-                        }
-
-                        if let msg = store.statusMessage {
-                            statusBanner(msg)
-                        }
 
                         if let progress = store.scanProgress {
                             progressBanner(progress)
@@ -47,6 +41,31 @@ struct RootView: View {
                     floatingDeleteBar
                 }
             }
+            .overlay(alignment: .top) {
+                if let err = store.errorMessage {
+                    floatingToast(
+                        message: err,
+                        isError: true,
+                        showSettingsButton: !store.authStatus.canReadPhotos,
+                        onDismiss: { store.errorMessage = nil }
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.94)))
+                } else if let msg = store.statusMessage {
+                    floatingToast(
+                        message: msg,
+                        isError: false,
+                        showSettingsButton: false,
+                        onDismiss: { store.statusMessage = nil }
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.94)))
+                }
+            }
+            .animation(.snappy, value: store.errorMessage)
+            .animation(.snappy, value: store.statusMessage)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("PhotoCleaner")
             .navigationBarTitleDisplayMode(.large)
@@ -86,6 +105,9 @@ struct RootView: View {
             }
             .sheet(isPresented: $store.showAISettings) {
                 AISettingsView(store: store)
+            }
+            .sheet(isPresented: $showIgnoredSheet) {
+                IgnoredPhotoGroupsSheet(store: store)
             }
             .alert("确认移至「最近删除」？", isPresented: $store.showDeleteConfirm) {
                 Button("取消", role: .cancel) {}
@@ -194,6 +216,20 @@ struct RootView: View {
                 .disabled(store.isScanning)
 
                 Spacer()
+
+                Button {
+                    showIgnoredSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "eye.slash")
+                        Text(store.ignoredGroups.isEmpty ? "已忽略" : "已忽略 (\(store.ignoredGroups.count))")
+                    }
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Color(.secondarySystemFill), in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
 
             // Primary Action Buttons
@@ -229,16 +265,29 @@ struct RootView: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    // MARK: - Banners
+    // MARK: - Floating HUD Toast & Progress
 
-    private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(CleanerTheme.brandCoral)
+    private func floatingToast(
+        message: String,
+        isError: Bool,
+        showSettingsButton: Bool,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        let tint = isError ? CleanerTheme.brandCoral : CleanerTheme.brandBlue
+        return HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(tint.opacity(0.2))
+                    .frame(width: 24, height: 24)
+                Image(systemName: isError ? "exclamationmark.triangle.fill" : "info.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(tint)
+            }
             Text(message)
-                .font(.caption)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if !store.authStatus.canReadPhotos {
+                .font(.caption.weight(.medium))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            if showSettingsButton {
                 Button("去设置") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
@@ -246,35 +295,45 @@ struct RootView: View {
                 }
                 .font(.caption.weight(.semibold))
             }
-            Button {
-                store.errorMessage = nil
-            } label: {
+            Text("\(toastRemainingSeconds)s")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.caption)
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
+            .buttonStyle(.plain)
         }
-        .padding(12)
-        .background(CleanerTheme.brandCoral.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private func statusBanner(_ message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "info.circle.fill")
-                .foregroundStyle(CleanerTheme.brandBlue)
-            Text(message)
-                .font(.caption)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                store.statusMessage = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(.regularMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(tint.opacity(0.08))
+                )
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(tint.opacity(0.42), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+        .task(id: "\(isError)-\(message)") {
+            toastRemainingSeconds = 5
+            for remaining in stride(from: 4, through: 0, by: -1) {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+                if remaining == 0 {
+                    withAnimation(.snappy) {
+                        onDismiss()
+                    }
+                } else {
+                    toastRemainingSeconds = remaining
+                }
             }
         }
-        .padding(12)
-        .background(CleanerTheme.brandBlue.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func progressBanner(_ progress: PhotoScanProgress) -> some View {
@@ -485,5 +544,65 @@ private struct GroupListRowCard: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(group.isAILowConfidence ? CleanerTheme.brandAmber.opacity(0.45) : Color.clear, lineWidth: 1)
         )
+    }
+}
+
+private struct IgnoredPhotoGroupsSheet: View {
+    @Bindable var store: PhotoCleanerStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if store.ignoredGroups.isEmpty {
+                    ContentUnavailableView(
+                        "暂无已忽略的照片组",
+                        systemImage: "eye.slash",
+                        description: Text("点击「不再提示」或在相似组中删除部分并保留多张照片后，记录会显示在这里。")
+                    )
+                } else {
+                    List {
+                        ForEach(store.ignoredGroups) { record in
+                            HStack(spacing: 12) {
+                                Image(systemName: "checkmark.shield.fill")
+                                    .foregroundStyle(CleanerTheme.brandEmerald)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(record.displayTitle)
+                                        .font(.subheadline.weight(.medium))
+                                    Text("包含 \(record.photoIDs.count) 张照片 · 添加于 \(record.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("恢复") {
+                                    withAnimation(.snappy) {
+                                        store.restoreIgnoredGroup(id: record.id)
+                                    }
+                                }
+                                .font(.caption.weight(.semibold))
+                                .buttonStyle(.bordered)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("已忽略照片组 (\(store.ignoredGroups.count))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !store.ignoredGroups.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("全部恢复", role: .destructive) {
+                            withAnimation(.snappy) {
+                                store.clearAllIgnoredGroups()
+                            }
+                        }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
     }
 }

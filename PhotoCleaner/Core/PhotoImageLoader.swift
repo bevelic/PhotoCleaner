@@ -10,36 +10,82 @@ public final class PhotoImageLoader: @unchecked Sendable {
 
     // MARK: - Synchronous CGImage Loading (for background Vision feature extraction)
 
-    /// Loads a `CGImage` synchronously from PhotoKit. Pass `maxPixelDimension <= 0` for original resolution.
+    /// Loads a `CGImage` synchronously from PhotoKit with a timeout guard so iCloud network stalls cannot hang scanning.
+    /// Pass `maxPixelDimension <= 0` for original resolution.
     public func loadCGImageSync(
         for item: PhotoItem,
         maxPixelDimension: Int,
-        allowNetwork: Bool = true
+        allowNetwork: Bool = true,
+        timeoutSeconds: TimeInterval = 8.0
     ) -> CGImage? {
         let fetch = PHAsset.fetchAssets(withLocalIdentifiers: [item.localIdentifier], options: nil)
         guard let asset = fetch.firstObject else { return nil }
 
-        let options = PHImageRequestOptions()
-        options.isSynchronous = true
-        options.deliveryMode = .highQualityFormat
-        options.resizeMode = maxPixelDimension <= 0 ? .none : .fast
-        options.isNetworkAccessAllowed = allowNetwork
-
-        var resultImage: CGImage?
         let targetSize = maxPixelDimension <= 0
             ? PHImageManagerMaximumSize
             : CGSize(width: maxPixelDimension, height: maxPixelDimension)
-        PHImageManager.default().requestImage(
+
+        if !allowNetwork {
+            let options = PHImageRequestOptions()
+            options.isSynchronous = true
+            options.deliveryMode = .highQualityFormat
+            options.resizeMode = maxPixelDimension <= 0 ? .none : .fast
+            options.isNetworkAccessAllowed = false
+
+            var resultImage: CGImage?
+            PHImageManager.default().requestImage(
+                for: asset,
+                targetSize: targetSize,
+                contentMode: .aspectFit,
+                options: options
+            ) { image, _ in
+                if let image {
+                    resultImage = Self.orientedCGImage(from: image)
+                }
+            }
+            return resultImage
+        }
+
+        // Async PhotoKit request wrapped with semaphore + timeout so stalled iCloud downloads auto-cancel cleanly.
+        let options = PHImageRequestOptions()
+        options.isSynchronous = false
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = maxPixelDimension <= 0 ? .none : .fast
+        options.isNetworkAccessAllowed = true
+
+        let semaphore = DispatchSemaphore(value: 0)
+        let guardBox = ContinuationResumeGuard()
+        let resultBox = LockedImageBox()
+
+        let requestID = PHImageManager.default().requestImage(
             for: asset,
             targetSize: targetSize,
             contentMode: .aspectFit,
             options: options
-        ) { image, _ in
+        ) { image, info in
+            let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+            let isCancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+            let hasError = info?[PHImageErrorKey] != nil
+
+            if isDegraded && !isCancelled && !hasError {
+                if let image, resultBox.image == nil {
+                    resultBox.image = Self.orientedCGImage(from: image)
+                }
+                return
+            }
             if let image {
-                resultImage = Self.orientedCGImage(from: image)
+                resultBox.image = Self.orientedCGImage(from: image)
+            }
+            if guardBox.tryClaim() {
+                semaphore.signal()
             }
         }
-        return resultImage
+
+        let waitResult = semaphore.wait(timeout: .now() + max(1.0, timeoutSeconds))
+        if waitResult == .timedOut {
+            PHImageManager.default().cancelImageRequest(requestID)
+        }
+        return resultBox.image
     }
 
     // MARK: - Async Loading (for UI thumbnails, lightbox & VLM JPEG payloads)
@@ -269,5 +315,23 @@ private final class ContinuationResumeGuard: @unchecked Sendable {
         if resumed { return false }
         resumed = true
         return true
+    }
+}
+
+private final class LockedImageBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _image: CGImage?
+
+    var image: CGImage? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _image
+        }
+        set {
+            lock.lock()
+            _image = newValue
+            lock.unlock()
+        }
     }
 }

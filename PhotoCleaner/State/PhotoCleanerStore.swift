@@ -24,6 +24,7 @@ final class CancelFlag: @unchecked Sendable {
 public final class PhotoCleanerStore {
     public let engine: PhotoCleanerEngine
     public let profileStore: PhotoAIProfileStore
+    public let ignoredStore: PhotoIgnoredGroupsStore
 
     public var authStatus: PhotoLibraryAuthStatus = .notDetermined
     public var scanOptions = PhotoScanOptions()
@@ -32,6 +33,7 @@ public final class PhotoCleanerStore {
     public var activeAIProfileID: UUID?
 
     public var similarGroups: [SimilarPhotoGroup] = []
+    public var ignoredGroups: [IgnoredPhotoGroupRecord] = []
     public var totalScannedCount: Int = 0
     public var hasScanned = false
     public var selectedForDeletion: Set<String> = []
@@ -55,12 +57,15 @@ public final class PhotoCleanerStore {
 
     public init(
         engine: PhotoCleanerEngine = PhotoCleanerEngine(),
-        profileStore: PhotoAIProfileStore = PhotoAIProfileStore()
+        profileStore: PhotoAIProfileStore = PhotoAIProfileStore(),
+        ignoredStore: PhotoIgnoredGroupsStore = PhotoIgnoredGroupsStore()
     ) {
         self.engine = engine
         self.profileStore = profileStore
+        self.ignoredStore = ignoredStore
         self.aiProfiles = profileStore.allProfiles()
         self.activeAIProfileID = profileStore.activeProfile()?.id
+        self.ignoredGroups = ignoredStore.allIgnoredGroups()
         self.authStatus = engine.sourceService.photoLibraryAuthorizationStatus()
 
         if UserDefaults.standard.object(forKey: Self.resolutionDefaultsKey) != nil {
@@ -211,7 +216,9 @@ public final class PhotoCleanerStore {
             refreshAuthStatus()
             if !outcome.wasCancelled {
                 totalScannedCount = outcome.totalScannedPhotos
-                similarGroups = outcome.groups
+                similarGroups = outcome.groups.filter { group in
+                    !ignoredStore.isGroupIgnored(photoIDs: group.photos.map(\.id))
+                }
                 sortGroupsForReview()
                 selectedForDeletion = []
                 hasScanned = true
@@ -434,10 +441,25 @@ public final class PhotoCleanerStore {
             let deletedPhotoIDs = Set(selectedPhotos.filter { deletedLocalIDs.contains($0.localIdentifier) }.map(\.id))
             let freedBytes = selectedPhotos.filter { deletedPhotoIDs.contains($0.id) }.reduce(0) { $0 + $1.fileSize }
 
-            for idx in similarGroups.indices {
-                similarGroups[idx].photos.removeAll { deletedPhotoIDs.contains($0.id) }
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd HH:mm"
+            var autoIgnored = 0
+
+            similarGroups = similarGroups.compactMap { group in
+                let deletedInGroup = group.photos.filter { deletedPhotoIDs.contains($0.id) }
+                guard !deletedInGroup.isEmpty else { return group }
+
+                let remaining = group.photos.filter { !deletedPhotoIDs.contains($0.id) }
+                if remaining.count >= 2 {
+                    let title = "\(remaining.count) 张已保留（\(formatter.string(from: group.captureDate))）"
+                    ignoredStore.ignoreGroup(photoIDs: remaining.map(\.id), displayTitle: title)
+                    autoIgnored += 1
+                }
+                return nil
             }
-            similarGroups.removeAll { $0.photos.count < 2 }
+            if autoIgnored > 0 {
+                ignoredGroups = ignoredStore.allIgnoredGroups()
+            }
             selectedForDeletion.subtract(deletedPhotoIDs)
 
             statusMessage = "已将 \(deletedPhotoIDs.count) 张照片移至「最近删除」（30 天内可恢复），预计释放 \(ByteFormat.string(from: freedBytes))"
@@ -446,6 +468,34 @@ public final class PhotoCleanerStore {
         }
 
         isDeleting = false
+    }
+
+    // MARK: - Permanent Ignore Management
+
+    public func ignoreGroupPermanently(_ group: SimilarPhotoGroup) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        let title = "\(group.photos.count) 张相似（\(formatter.string(from: group.captureDate))）"
+        ignoredStore.ignoreGroup(photoIDs: group.photos.map(\.id), displayTitle: title)
+        ignoredGroups = ignoredStore.allIgnoredGroups()
+
+        for photo in group.photos {
+            selectedForDeletion.remove(photo.id)
+        }
+        similarGroups.removeAll { $0.id == group.id }
+        statusMessage = "已将该组标记为「不再提示」，后续扫描将自动跳过"
+    }
+
+    public func restoreIgnoredGroup(id: String) {
+        ignoredStore.removeIgnoredGroup(id: id)
+        ignoredGroups = ignoredStore.allIgnoredGroups()
+        statusMessage = "已恢复该照片组，重新扫描后将再次显示"
+    }
+
+    public func clearAllIgnoredGroups() {
+        ignoredStore.clearAll()
+        ignoredGroups = []
+        statusMessage = "已清空所有忽略记录，重新扫描后将再次显示"
     }
 
     private func sortGroupsForReview() {

@@ -23,6 +23,7 @@
 		PC0100140000000000000001 /* PhotoLightboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200140000000000000001 /* PhotoLightboxView.swift */; };
 		PC0100150000000000000001 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200150000000000000001 /* AISettingsView.swift */; };
 		PC0100160000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = PC0200160000000000000001 /* Assets.xcassets */; };
+		PC0100170000000000000001 /* PhotoIgnoredGroupsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = PC0200180000000000000001 /* PhotoIgnoredGroupsStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +45,7 @@
 		PC0200150000000000000001 /* AISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISettingsView.swift; sourceTree = "<group>"; };
 		PC0200160000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		PC0200170000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		PC0200180000000000000001 /* PhotoIgnoredGroupsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoIgnoredGroupsStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,6 +92,7 @@
 				PC0200070000000000000001 /* PhotoSimilarityEngine.swift */,
 				PC0200080000000000000001 /* PhotoVisionLLMClient.swift */,
 				PC0200090000000000000001 /* PhotoCleanerEngine.swift */,
+				PC0200180000000000000001 /* PhotoIgnoredGroupsStore.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -214,6 +217,7 @@
 				PC0100130000000000000001 /* GroupDetailView.swift in Sources */,
 				PC0100140000000000000001 /* PhotoLightboxView.swift in Sources */,
 				PC0100150000000000000001 /* AISettingsView.swift in Sources */,
+				PC0100170000000000000001 /* PhotoIgnoredGroupsStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
